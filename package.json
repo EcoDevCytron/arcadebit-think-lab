@@ -1,0 +1,10 @@
+{
+  "name": "arcadebit-think-lab",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "pxt build --cloud && node -e \"require('fs').copyFileSync('built/binary.hex','ThinkLab-ARCADEBIT.hex')\" && echo Built ThinkLab-ARCADEBIT.hex",
+    "test": "node tests/logic.test.js . node_modules/pxt-core/built/web/typescript.js",
+    "sim-steps": "node tools/sim-tour.js"
+  }
+}

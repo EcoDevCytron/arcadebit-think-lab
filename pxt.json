@@ -1,0 +1,53 @@
+{
+    "name": "think-lab",
+    "version": "1.0.0",
+    "description": "THINK:LAB - computational thinking puzzles for the Cytron ARCADE:BIT",
+    "dependencies": {
+        "hw---arcadebit": "file:hw/arcadebit",
+        "radio": "*",
+        "device": "*"
+    },
+    "files": [
+        "leds.ts",
+        "art.ts",
+        "logo.ts",
+        "sfx.ts",
+        "txt.ts",
+        "save.ts",
+        "ui.ts",
+        "puzzle.ts",
+        "robot.ts",
+        "pattern.ts",
+        "parts.ts",
+        "gates.ts",
+        "info.ts",
+        "g_robot.ts",
+        "g_pattern.ts",
+        "g_parts.ts",
+        "g_logic.ts",
+        "app.ts",
+        "main.ts"
+    ],
+    "supportedTargets": [
+        "arcade"
+    ],
+    "preferredEditor": "tsprj",
+    "palette": [
+        "#000000",
+        "#ffffff",
+        "#e5383b",
+        "#12a6dd",
+        "#ffd43b",
+        "#35d05a",
+        "#ff6fb5",
+        "#f29a1a",
+        "#8a5cf6",
+        "#4b535d",
+        "#a7b0ba",
+        "#2b3a55",
+        "#16213a",
+        "#9be8ff",
+        "#0b6b8f",
+        "#000000"
+    ]
+}
