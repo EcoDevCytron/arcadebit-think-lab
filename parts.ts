@@ -21,6 +21,12 @@ namespace parts {
             "..#.." + "..#.." + "..#.." + "..#.." + "..#..",
             "#...." + ".#..." + "..#.." + "...#." + "....#",
         ], [0, 1]),
+        // the letter T: the top bar and the stem (not the bottom bar)
+        new Level("Letter T", "Huruf T", [
+            "#####" + E + E + E + E,
+            E + "..#.." + "..#.." + "..#.." + "..#..",
+            E + E + E + E + "#####",
+        ], [0, 1]),
         // a box: top and bottom, left and right side
         new Level("Box", "Kotak", [
             "#####" + E + E + E + "#####",
@@ -34,6 +40,13 @@ namespace parts {
             E + E + "..#.." + E + E,
             E + E + E + "#...#" + ".###.",
         ], [0, 3]),
+        // the letter H: two sides and the middle bar (not the top bar)
+        new Level("Letter H", "Huruf H", [
+            "#...." + "#...." + "#...." + "#...." + "#....",
+            "#####" + E + E + E + E,
+            "....#" + "....#" + "....#" + "....#" + "....#",
+            E + E + "#####" + E + E,
+        ], [0, 2, 3]),
         // a tree: leaves and a trunk
         new Level("Tree", "Pokok", [
             "#...#" + "#...#" + E + E + E,
@@ -41,6 +54,13 @@ namespace parts {
             E + E + E + "#...#" + "#####",
             E + E + E + "..#.." + "..#..",
         ], [1, 3]),
+        // a house: the roof, the walls, the door (not the chimney)
+        new Level("House", "Rumah", [
+            "..#.." + ".###." + "#####" + E + E,
+            "...#." + "...#." + E + E + E,
+            E + E + E + "#...#" + "#...#",
+            E + E + E + E + "..#..",
+        ], [0, 2, 3]),
         // a boat: mast, sail, hull (the left sail and the waves are not in it)
         new Level("Boat", "Bot", [
             "..#.." + "..#.." + "..#.." + E + E,
@@ -66,6 +86,15 @@ namespace parts {
             E + E + E + "#####" + E,
             E + E + ".###." + E + E,
         ], [0, 1, 4]),
+        // a flower: petals, the middle, the stem, the leaves (not the grass, not the bee)
+        new Level("Flower", "Bunga", [
+            ".#.#." + "#...#" + ".#.#." + E + E,
+            E + "..#.." + E + E + E,
+            E + E + E + "..#.." + "..#..",
+            E + E + E + ".#.#." + E,
+            E + E + E + E + "#...#",
+            E + ".###." + E + E + E,
+        ], [0, 1, 2, 3]),
         // a castle: the towers, the flag, the left and right walls
         new Level("Castle", "Istana", [
             E + "#.#.#" + "#####" + E + E,

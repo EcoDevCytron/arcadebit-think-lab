@@ -15,7 +15,7 @@ namespace pz {
     export const G_ROBOT = 0
     export const G_PATTERN = 1
     export const G_PARTS = 2
-    export const G_LOGIC = 3
+    export const G_BUGS = 3
 
     /** stars from how many moves were used, compared with the best possible */
     export function starsFor(used: number, best: number): number {

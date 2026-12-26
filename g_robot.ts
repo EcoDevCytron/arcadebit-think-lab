@@ -3,6 +3,8 @@
 //  Map 8x5 cells of 12 px at the top, the program slots below.
 //  LEFT/RIGHT move between slots, UP/DOWN change the command,
 //  B clears a slot, A runs the program (B stops it).
+//  REPEAT levels have a box after the slots: UP/DOWN sets how
+//  many times the robot does the whole row.
 // ============================================================
 
 namespace rg {
@@ -17,23 +19,21 @@ namespace rg {
 
 class RobotGame extends Puzzle {
     L: robot.Level
-    main: number[]
-    fn: number[]
-    cur: number              // cursor: 0..main-1 main slots, then F slots
+    prog: number[]
+    times: number            // REPEAT: how many times the row runs
+    cur: number              // cursor: 0..slots-1, then the repeat box
     state: number            // 0 edit, 1 running, 2 showing the end of a run
     trace: robot.Trace
     step: number
     nextAt: number
     winAt: number
 
-
     constructor(level: number) {
         super()
         this.L = robot.LEVELS[level]
-        this.main = []
-        this.fn = []
-        for (let i = 0; i < this.L.mainSlots; i++) this.main.push(robot.C_NONE)
-        for (let i = 0; i < this.L.fnSlots; i++) this.fn.push(robot.C_NONE)
+        this.prog = []
+        for (let i = 0; i < this.L.slots; i++) this.prog.push(robot.C_NONE)
+        this.times = 1
         this.cur = 0
         this.state = 0
         this.trace = null
@@ -43,23 +43,12 @@ class RobotGame extends Puzzle {
         this.led = art.LED_DIRS[this.L.dir]
     }
 
-    nslots(): number { return this.main.length + this.fn.length }
-    inFn(): boolean { return this.cur >= this.main.length }
+    /** cursor positions: the slots, plus the repeat box on REPEAT levels */
+    npos(): number { return this.prog.length + (this.L.loop ? 1 : 0) }
+    onRepeat(): boolean { return this.cur >= this.prog.length }
 
-    get(i: number): number {
-        return i < this.main.length ? this.main[i] : this.fn[i - this.main.length]
-    }
-    set(i: number, v: number) {
-        if (i < this.main.length) this.main[i] = v
-        else this.fn[i - this.main.length] = v
-    }
-
-    /** commands the slot under the cursor can hold */
-    choices(): number[] {
-        if (this.fn.length > 0 && !this.inFn())
-            return [robot.C_NONE, robot.C_FWD, robot.C_LEFT, robot.C_RIGHT, robot.C_FN]
-        return [robot.C_NONE, robot.C_FWD, robot.C_LEFT, robot.C_RIGHT]
-    }
+    get(i: number): number { return this.prog[i] }
+    set(i: number, v: number) { this.prog[i] = v }
 
     key(b: number) {
         if (this.done || this.winAt > 0) return
@@ -69,18 +58,21 @@ class RobotGame extends Puzzle {
             return
         }
         if (this.state == 2) this.stopRun()
-        const n = this.nslots()
+        const n = this.npos()
         if (b == pz.BTN_LEFT) { this.cur = (this.cur + n - 1) % n; sfx.move() }
         else if (b == pz.BTN_RIGHT) { this.cur = (this.cur + 1) % n; sfx.move() }
         else if (b == pz.BTN_UP || b == pz.BTN_DOWN) {
-            const ch = this.choices()
-            let k = ch.indexOf(this.get(this.cur))
-            if (k < 0) k = 0
-            k = b == pz.BTN_UP ? (k + 1) % ch.length : (k + ch.length - 1) % ch.length
-            this.set(this.cur, ch[k])
+            const M = robot.MAX_REPEAT
+            if (this.onRepeat()) this.times = b == pz.BTN_UP ? this.times % M + 1 : (this.times + M - 2) % M + 1
+            else {
+                // NONE, FORWARD, LEFT, RIGHT
+                const v = this.get(this.cur)
+                this.set(this.cur, b == pz.BTN_UP ? (v + 1) % 4 : (v + 3) % 4)
+            }
             sfx.tick()
         } else if (b == pz.BTN_B) {
-            this.set(this.cur, robot.C_NONE)
+            if (this.onRepeat()) this.times = 1
+            else this.set(this.cur, robot.C_NONE)
             sfx.back()
         } else if (b == pz.BTN_A) {
             this.startRun()
@@ -89,7 +81,7 @@ class RobotGame extends Puzzle {
     }
 
     startRun() {
-        this.trace = robot.run(this.L, this.main, this.fn)
+        this.trace = robot.run(this.L, this.prog, this.times)
         if (this.trace.result == robot.R_EMPTY) {
             this.say(txt.T("Add some commands first.", "Masukkan arahan dahulu."), art.ORANGE)
             sfx.bad()
@@ -131,10 +123,10 @@ class RobotGame extends Puzzle {
             this.state = 2
             const r = t.result
             if (r == robot.R_OK) {
-                this.stars = pz.starsFor(robot.used(this.main, this.fn), this.L.par)
+                this.stars = pz.starsFor(robot.used(this.prog), this.L.par)
                 this.say(txt.T("You did it!", "Berjaya!"), art.GREEN)
                 this.led = art.LED_SMILE
-                this.winAt = now + 900
+                this.winAt = now + 600
                 sfx.win()
             } else {
                 if (r == robot.R_WALL) this.say(txt.T("Oops! You hit a wall.", "Aduh! Terlanggar dinding."), art.RED)
@@ -148,6 +140,7 @@ class RobotGame extends Puzzle {
 
     help(): string {
         if (this.state == 1) return txt.T("B:STOP", "B:HENTI")
+        if (this.onRepeat()) return txt.T("UP/DOWN:TIMES  A:RUN", "ATAS/BAWAH:KALI  A:JALAN")
         return txt.T("D-PAD:EDIT  B:CLEAR  A:RUN", "D-PAD:UBAH  B:PADAM  A:JALAN")
     }
 
@@ -216,32 +209,39 @@ class RobotGame extends Puzzle {
         ui.tiny(c, txt.T("BEST", "TERBAIK"), px + 5, rg.MY + 17, art.LIGHT)
         ui.print(c, "" + L.par, px + 5, rg.MY + 24, art.YELLOW)
         ui.tiny(c, txt.T("USED", "GUNA"), px + 5, rg.MY + 36, art.LIGHT)
-        const used = robot.used(this.main, this.fn)
+        const used = robot.used(this.prog)
         ui.print(c, "" + used, px + 5, rg.MY + 43, used <= L.par ? art.GREEN : art.WHITE)
 
         // the program
-        const hasFn = this.fn.length > 0
-        ui.tiny(c, txt.T("MAIN", "UTAMA"), 1, rg.ROW1 + 4, art.LIGHT)
-        if (hasFn) {
-            c.fillRect(1, rg.ROW2 - 1, 18, 14, art.PURPLE)
-            c.drawTransparentImage(art.ICON_FN, 5, rg.ROW2 + 1)
-        }
-        for (let i = 0; i < this.nslots(); i++) {
-            let row = 0
-            let col = i
-            if (i >= this.main.length) { row = 1; col = i - this.main.length }
-            else if (col >= 10) { row = 1; col -= 10 }
-            const x = rg.SLOT_X + col * rg.SLOT_P
-            const y = row == 0 ? rg.ROW1 : rg.ROW2
+        ui.tiny(c, txt.T("CODE", "KOD"), 1, rg.ROW1 + 4, art.LIGHT)
+        const running = this.state == 1 && this.trace != null && this.step > 0
+        const n = this.prog.length
+        for (let i = 0; i < n; i++) {
+            const x = rg.SLOT_X + (i % 10) * rg.SLOT_P
+            const y = i < 10 ? rg.ROW1 : rg.ROW2
             this.drawSlot(c, x, y, this.get(i))
             // the command running now
-            if (this.state == 1 && this.trace != null && this.step > 0) {
-                const r = this.trace.rows[this.step]
-                const sl = this.trace.slots[this.step]
-                const idx = r == 1 ? this.main.length + sl : sl
-                if (idx == i) ui.frame(c, x - 1, y - 1, 14, 14, art.WHITE)
-            }
+            if (running && this.trace.slots[this.step] == i) ui.frame(c, x - 1, y - 1, 14, 14, art.WHITE)
             if (i == this.cur && this.state == 0 && ui.blinkOn()) ui.frame(c, x - 1, y - 1, 14, 14, art.YELLOW)
+        }
+        if (this.L.loop) {
+            // a purple loop under the row, back from the end to the start, and the times box
+            const x0 = rg.SLOT_X + 5
+            const x1 = rg.SLOT_X + (n - 1) * rg.SLOT_P + 6
+            const ly = rg.ROW1 + 15
+            c.drawLine(x0, ly, x1, ly, art.PURPLE)
+            c.drawLine(x1, rg.ROW1 + 13, x1, ly, art.PURPLE)
+            c.drawLine(x0, rg.ROW1 + 13, x0, ly, art.PURPLE)
+            c.drawLine(x0 - 1, rg.ROW1 + 14, x0 + 1, rg.ROW1 + 14, art.PURPLE)
+            const bx = rg.SLOT_X + n * rg.SLOT_P + 3
+            ui.panel(c, bx, rg.ROW1 - 1, 24, 14, art.PURPLE)
+            let label = "x" + this.times
+            if (running) label = (this.trace.rounds[this.step] + 1) + "/" + this.times
+            ui.centerAt(c, label, bx + 12, rg.ROW1 + 2, art.WHITE)
+            if (this.onRepeat() && this.state == 0 && ui.blinkOn()) ui.frame(c, bx - 1, rg.ROW1 - 2, 26, 16, art.YELLOW)
+            const word = this.times == 1 ? txt.T("Do the row 1 time", "Buat baris 1 kali")
+                : txt.T("Repeat the row " + this.times + " times", "Ulang baris " + this.times + " kali")
+            ui.tinyCenter(c, word, rg.ROW2 + 4, art.PINK)
         }
         this.drawMsg(c, 110)
     }
@@ -255,7 +255,6 @@ class RobotGame extends Puzzle {
         let im = art.ICON_FWD
         if (cmd == robot.C_LEFT) { col = art.ORANGE; im = art.ICON_LEFT }
         else if (cmd == robot.C_RIGHT) { col = art.ORANGE; im = art.ICON_RIGHT }
-        else if (cmd == robot.C_FN) { col = art.PURPLE; im = art.ICON_FN }
         ui.panel(c, x, y, 12, 12, col)
         c.drawTransparentImage(im, x + 1, y + 1)
     }

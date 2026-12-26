@@ -1,8 +1,9 @@
 // ============================================================
 //  Robot Route rules (pure logic, tested in Node).
-//  ALGORITHM: the player writes a list of commands, the robot
-//  follows them in order. Levels 5-8 add a function F: a short
-//  list of commands the main list can call again and again.
+//  ALGORITHM: the player writes a row of commands, the robot
+//  follows them in order. Levels 1-8 are plain steps and turns.
+//  Levels 9-12 add REPEAT: the robot does the whole row again,
+//  1 to 5 times (a loop).
 //  Map: 8 x 5 cells, rows top to bottom.
 //    .  floor     #  wall     C  chip to collect
 //    S  start     G  flag     B  start and flag in the same cell
@@ -11,13 +12,13 @@
 namespace robot {
     export const W = 8
     export const H = 5
+    export const MAX_REPEAT = 5
 
     // commands
     export const C_NONE = 0
     export const C_FWD = 1
     export const C_LEFT = 2
     export const C_RIGHT = 3
-    export const C_FN = 4
 
     // results of a run
     export const R_OK = 0
@@ -31,26 +32,34 @@ namespace robot {
     export const DY = [-1, 0, 1, 0]
 
     export class Level {
-        constructor(public map: string, public dir: number, public mainSlots: number,
-            public fnSlots: number, public par: number) { }
+        constructor(public map: string, public dir: number, public slots: number,
+            public loop: boolean, public par: number) { }
     }
 
-    function mk(rows: string[], dir: number, mainSlots: number, fnSlots: number, par: number): Level {
+    function mk(rows: string[], dir: number, slots: number, loop: boolean, par: number): Level {
         let m = ""
         for (let i = 0; i < rows.length; i++) m = m + rows[i]
-        return new Level(m, dir, mainSlots, fnSlots, par)
+        return new Level(m, dir, slots, loop, par)
     }
 
-    /** par = fewest commands possible (main + F), checked by the Node tests */
+    /** par = fewest commands possible (the repeat number is free), checked by the Node tests */
     export const LEVELS: Level[] = [
-        mk(["........", "........", "S...G...", "........", "........"], 1, 6, 0, 4),
-        mk(["........", "....G...", "........", "........", "S......."], 1, 10, 0, 8),
-        mk(["........", "....G...", "..#.....", "S..C#...", "........"], 1, 10, 0, 8),
-        mk(["........", "S.C.#...", "....#...", "..#.C.G.", "........"], 1, 13, 0, 10),
-        mk(["........", "...CG...", "..C.#...", ".C.#....", "S.#....."], 1, 5, 4, 8),
-        mk(["........", ".C.C....", "..#.....", ".B.C....", "........"], 0, 5, 4, 7),
-        mk(["......CG", "....#...", "..C.C.#.", "...#....", "S.#....."], 1, 8, 4, 11),
-        mk(["........", "........", "...C....", ".C......", "S.##.CG."], 1, 8, 4, 11),
+        // 1-2: forward only
+        mk(["........", "........", "S..G....", "........", "........"], 1, 5, false, 3),
+        mk(["........", "........", "S.....G.", "........", "........"], 1, 8, false, 6),
+        // 3-5: turns
+        mk(["S.......", "........", "..G.....", "........", "........"], 1, 7, false, 5),
+        mk(["........", "........", "..G.....", "........", "S......."], 1, 7, false, 5),
+        mk(["........", "........", "....G...", "........", "S..#...."], 1, 10, false, 8),
+        // 6-8: chips and walls
+        mk(["........", "........", "S..C..G.", "........", "........"], 1, 8, false, 6),
+        mk(["S..C....", "........", "........", "...G....", "........"], 1, 9, false, 7),
+        mk(["........", "S.C.#...", "....#...", "..#.C.G.", "........"], 1, 13, false, 10),
+        // 9-12: REPEAT
+        mk(["........", "........", "S.....G.", "........", "........"], 1, 3, true, 2),
+        mk(["........", "...G....", "...C....", ".C......", "S......."], 1, 5, true, 4),
+        mk(["........", ".C.C....", "..#.....", ".B.C....", "........"], 0, 4, true, 3),
+        mk(["........", "......G.", "....C..#", "..C..#..", "S..#...."], 1, 6, true, 5),
     ]
 
     export function cell(L: Level, x: number, y: number): string {
@@ -78,50 +87,44 @@ namespace robot {
         xs: number[]
         ys: number[]
         ds: number[]
-        rows: number[]       // 0 main, 1 F, -1 the start
+        rounds: number[]     // which time through the row (0 = first), -1 the start
         slots: number[]
         got: number[]        // chip index picked up at this step, or -1
         bump: boolean[]      // this step hit a wall
         result: number
         constructor() {
-            this.xs = []; this.ys = []; this.ds = []; this.rows = []; this.slots = []
+            this.xs = []; this.ys = []; this.ds = []; this.rounds = []; this.slots = []
             this.got = []; this.bump = []; this.result = R_OK
         }
-        add(x: number, y: number, d: number, row: number, slot: number, got: number, bump: boolean) {
+        add(x: number, y: number, d: number, round: number, slot: number, got: number, bump: boolean) {
             this.xs.push(x); this.ys.push(y); this.ds.push(d)
-            this.rows.push(row); this.slots.push(slot); this.got.push(got); this.bump.push(bump)
+            this.rounds.push(round); this.slots.push(slot); this.got.push(got); this.bump.push(bump)
         }
         length(): number { return this.xs.length }
     }
 
     /** commands in use: every filled slot */
-    export function used(main: number[], fn: number[]): number {
+    export function used(prog: number[]): number {
         let n = 0
-        for (let i = 0; i < main.length; i++) if (main[i] != C_NONE) n++
-        for (let i = 0; i < fn.length; i++) if (fn[i] != C_NONE) n++
+        for (let i = 0; i < prog.length; i++) if (prog[i] != C_NONE) n++
         return n
     }
 
-    /** run the program; F inside F does nothing (no loops forever) */
-    export function run(L: Level, main: number[], fn: number[]): Trace {
+    /** run the row `times` times */
+    export function run(L: Level, prog: number[], times: number): Trace {
         const t = new Trace()
         const s = find(L, "S", "B")
         const ch = chips(L)
         // state: x, y, dir, chip mask
         const st = [s % W, Math.idiv(s, W), L.dir, 0]
         t.add(st[0], st[1], st[2], -1, -1, -1, false)
-        if (used(main, fn) == 0) { t.result = R_EMPTY; return t }
-        for (let i = 0; i < main.length; i++) {
-            const c = main[i]
-            if (c == C_NONE) continue
-            if (c == C_FN) {
-                for (let j = 0; j < fn.length; j++) {
-                    const f = fn[j]
-                    if (f == C_NONE || f == C_FN) continue
-                    if (!doStep(L, ch, st, f, t, 1, j)) { t.result = R_WALL; return t }
-                }
-            } else if (!doStep(L, ch, st, c, t, 0, i)) { t.result = R_WALL; return t }
-        }
+        if (used(prog) == 0) { t.result = R_EMPTY; return t }
+        for (let r = 0; r < times; r++)
+            for (let i = 0; i < prog.length; i++) {
+                const c = prog[i]
+                if (c == C_NONE) continue
+                if (!doStep(L, ch, st, c, t, r, i)) { t.result = R_WALL; return t }
+            }
         const g = find(L, "G", "B")
         const all = st[3] == (1 << ch.length) - 1
         if (!all) t.result = R_CHIPS
@@ -131,14 +134,14 @@ namespace robot {
     }
 
     // one command; false when the robot bumps
-    function doStep(L: Level, ch: number[], st: number[], c: number, t: Trace, row: number, slot: number): boolean {
+    function doStep(L: Level, ch: number[], st: number[], c: number, t: Trace, round: number, slot: number): boolean {
         if (c == C_LEFT) st[2] = (st[2] + 3) % 4
         else if (c == C_RIGHT) st[2] = (st[2] + 1) % 4
         else {
             const nx = st[0] + DX[st[2]]
             const ny = st[1] + DY[st[2]]
             if (cell(L, nx, ny) == "#") {
-                t.add(st[0], st[1], st[2], row, slot, -1, true)
+                t.add(st[0], st[1], st[2], round, slot, -1, true)
                 return false
             }
             st[0] = nx
@@ -149,10 +152,10 @@ namespace robot {
                     st[3] |= 1 << k
                     got = k
                 }
-            t.add(st[0], st[1], st[2], row, slot, got, false)
+            t.add(st[0], st[1], st[2], round, slot, got, false)
             return true
         }
-        t.add(st[0], st[1], st[2], row, slot, -1, false)
+        t.add(st[0], st[1], st[2], round, slot, -1, false)
         return true
     }
 }

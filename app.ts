@@ -1,7 +1,9 @@
 // ============================================================
 //  Screens and flow:
-//  HOME -> GAMES (4 puzzles) -> LEVELS (8 each) -> INTRO (tip)
-//  -> PLAY -> RESULT -> next level
+//  HOME -> GAMES (4 puzzles) -> LEVELS (12 each) -> INTRO (tip)
+//  -> PLAY -> SOLVED (the finished puzzle stays on screen until
+//  A, so players can look at their answer) -> RESULT (stars)
+//  -> next level
 //  MENU pauses a level (resume, restart, quit).
 //  Drawing: one persistent 160x128 canvas, redrawn only when
 //  something changed (and on every blink).
@@ -15,8 +17,9 @@ namespace app {
     const M_PLAY = 4
     const M_RESULT = 5
     const M_PAUSE = 6
+    const M_SOLVED = 7
 
-    export const VERSION = "0.1"
+    export const VERSION = "0.2"
 
     let mode = M_HOME
     let canvas: Image = null
@@ -30,6 +33,7 @@ namespace app {
     let resultBest = false
     let pauseSel = 0
     let ledShown = ""
+    const LV_COLS = 4          // the levels screen: 4 columns, 3 rows
 
     // ============================================================
     export function init() {
@@ -67,7 +71,7 @@ namespace app {
         if (g == pz.G_ROBOT) return new RobotGame(L)
         if (g == pz.G_PATTERN) return new PatternGame(L)
         if (g == pz.G_PARTS) return new PartsGame(L)
-        return new LogicGame(L)
+        return new BugGame(L)
     }
 
     function startLevel() {
@@ -98,9 +102,11 @@ namespace app {
                 setMode(M_LEVELS)
             } else if (b == pz.BTN_B) { sel = 0; sfx.back(); setMode(M_HOME) }
         } else if (mode == M_LEVELS) {
-            if (b == pz.BTN_LEFT) { sel = (sel + 7) % 8; sfx.move() }
-            else if (b == pz.BTN_RIGHT) { sel = (sel + 1) % 8; sfx.move() }
-            else if (b == pz.BTN_UP || b == pz.BTN_DOWN) { sel = (sel + 4) % 8; sfx.move() }
+            const N = save.NLEVELS
+            if (b == pz.BTN_LEFT) { sel = (sel + N - 1) % N; sfx.move() }
+            else if (b == pz.BTN_RIGHT) { sel = (sel + 1) % N; sfx.move() }
+            else if (b == pz.BTN_UP) { sel = (sel + N - LV_COLS) % N; sfx.move() }
+            else if (b == pz.BTN_DOWN) { sel = (sel + LV_COLS) % N; sfx.move() }
             else if (b == pz.BTN_A) {
                 if (save.unlocked(save.stars[gameSel], sel)) {
                     level = sel
@@ -113,6 +119,14 @@ namespace app {
             else if (b == pz.BTN_B) { sel = level; sfx.back(); setMode(M_LEVELS) }
         } else if (mode == M_PLAY) {
             puzzle.key(b)
+        } else if (mode == M_SOLVED) {
+            if (b == pz.BTN_A) {
+                sel = 0
+                showLed(resultStars == 3 ? art.LED_STAR : art.LED_SMILE)
+                if (resultStars == 3) sfx.fanfare()
+                else sfx.select()
+                setMode(M_RESULT)
+            }
         } else if (mode == M_RESULT) {
             const n = resultItems()
             if (b == pz.BTN_UP) { sel = (sel + n - 1) % n; sfx.move() }
@@ -156,12 +170,11 @@ namespace app {
             showLed(puzzle.led)
             if (puzzle.dirty) dirty = true
             if (puzzle.done) {
+                // save now; the stars are shown after A
                 resultStars = puzzle.stars
                 resultBest = save.record(gameSel, level, resultStars)
-                sel = 0
-                showLed(resultStars == 3 ? art.LED_STAR : art.LED_SMILE)
-                if (resultStars == 3) sfx.fanfare()
-                setMode(M_RESULT)
+                showLed(art.LED_SMILE)
+                setMode(M_SOLVED)
             }
         }
         leds.update()
@@ -177,9 +190,10 @@ namespace app {
             else if (mode == M_GAMES) drawGames(c)
             else if (mode == M_LEVELS) drawLevels(c)
             else if (mode == M_INTRO) drawIntro(c)
-            else if (mode == M_PLAY || mode == M_PAUSE) {
+            else if (mode == M_PLAY || mode == M_PAUSE || mode == M_SOLVED) {
                 drawPlay(c)
                 if (mode == M_PAUSE) drawPause(c)
+                if (mode == M_SOLVED) drawSolved(c)
             } else if (mode == M_RESULT) drawResult(c)
         }
         t.drawImage(canvas, 0, 0)
@@ -251,11 +265,13 @@ namespace app {
         } else if (g == pz.G_PARTS) {
             ui.ledGrid(c, x + 1, y + 1, art.LED_HEART_SMALL, 3, 4, art.GREEN, art.PANEL)
         } else {
-            c.drawLine(x, y + 8, x + 6, y + 8, art.YELLOW)
-            c.drawLine(x, y + 14, x + 6, y + 14, art.YELLOW)
-            ui.frame(c, x + 6, y + 5, 9, 12, art.LIGHT)
-            c.drawLine(x + 15, y + 11, x + 17, y + 11, art.YELLOW)
-            c.fillCircle(x + 19, y + 11, 3, art.YELLOW)
+            // a pixel picture with one wrong pixel, and the bug that made it
+            const pic = "..##." + ".####" + "#####" + ".###." + "..#.."
+            for (let p = 0; p < 25; p++)
+                c.fillRect(x + 1 + (p % 5) * 4, y + 1 + Math.idiv(p, 5) * 4, 3, 3, pic.charAt(p) == "#" ? art.PINK : art.PANEL)
+            c.fillRect(x + 1 + 1 * 4, y + 1 + 3 * 4, 3, 3, art.RED)
+            ui.frame(c, x + 4, y + 12, 5, 5, art.YELLOW)
+            bh.bugIcon(c, x + 14, y + 16, art.RED)
         }
     }
 
@@ -264,17 +280,17 @@ namespace app {
         ui.header(c, info.name(gameSel), "", art.GAME_COLOURS[gameSel])
         starCount(c, save.total(st), save.NLEVELS * 3, 157, 2, art.WHITE)
         for (let i = 0; i < save.NLEVELS; i++) {
-            const x = 6 + (i % 4) * 38
-            const y = 17 + Math.idiv(i, 4) * 36
+            const x = 6 + (i % LV_COLS) * 38
+            const y = 16 + Math.idiv(i, LV_COLS) * 24
             const open = save.unlocked(st, i)
-            ui.panel(c, x, y, 34, 31, open ? art.PANEL : art.BLACK)
+            ui.panel(c, x, y, 34, 21, open ? art.PANEL : art.BLACK)
             const s = "" + (i + 1)
-            c.print(s, x + 17 - s.length * 6, y + 3, open ? art.WHITE : art.GREY, ui.BIG)
-            if (open) ui.stars(c, x + 5, y + 21, st[i])
-            else c.drawTransparentImage(art.LOCK, x + 14, y + 21)
-            if (i == sel) ui.frame(c, x - 2, y - 2, 38, 35, ui.blinkOn() ? art.YELLOW : art.WHITE)
+            c.print(s, x + 17 - s.length * 3, y + 2, open ? art.WHITE : art.GREY, ui.F)
+            if (open) ui.stars(c, x + 5, y + 12, st[i])
+            else c.drawTransparentImage(art.LOCK, x + 14, y + 12)
+            if (i == sel) ui.frame(c, x - 2, y - 2, 38, 25, ui.blinkOn() ? art.YELLOW : art.WHITE)
         }
-        ui.tinyCenter(c, info.skill(gameSel), 91, art.GAME_COLOURS[gameSel])
+        ui.tinyCenter(c, info.skill(gameSel), 90, art.GAME_COLOURS[gameSel])
         ui.paraCenter(c, info.about(gameSel), 99, 26, art.LIGHT, 9)
         ui.help(c, txt.T("D-PAD: LEVEL   A: PLAY   B: BACK", "D-PAD: TAHAP   A: MAIN   B: KEMBALI"))
     }
@@ -298,6 +314,13 @@ namespace app {
         puzzle.draw(c)
         puzzle.dirty = false
         ui.help(c, puzzle.help() + txt.T("  MENU:PAUSE", "  MENU:REHAT"))
+    }
+
+    /** the finished puzzle stays; a ribbon says how to go on */
+    function drawSolved(c: Image) {
+        c.fillRect(0, 106, 160, 14, art.GREEN)
+        ui.center(c, txt.T("Solved! Press A", "Selesai! Tekan A"), 109, ui.blinkOn() ? art.WHITE : art.BLACK)
+        ui.help(c, txt.T("A: SEE YOUR STARS", "A: LIHAT BINTANG"))
     }
 
     function drawPause(c: Image) {

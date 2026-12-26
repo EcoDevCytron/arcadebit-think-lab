@@ -1,14 +1,18 @@
 // ============================================================
 //  Saves: 0-3 stars for each level of each puzzle game, packed
-//  2 bits per level (8 levels = 16 bits, one number per game),
+//  2 bits per level (12 levels = 24 bits, one number per game),
 //  and the language.
-//  Keys: "tl_lang", "tl_s0" .. "tl_s3".
+//  Keys: "tl_lang", "tl_t0" .. "tl_t3". (Version 0.1 used
+//  "tl_s0".."tl_s3" for 8 levels of different games; those
+//  stars don't fit the new levels, so they are not read.)
 //  The pure parts (pack, unpack, unlock rules) are tested in Node.
 // ============================================================
 
 namespace save {
     export const NGAMES = 4
-    export const NLEVELS = 8           // levels per game
+    export const NLEVELS = 12          // levels per game
+
+    const KEY = "tl_t"
 
     /** stars[game][level] */
     export let stars: number[][] = []
@@ -47,7 +51,7 @@ namespace save {
     export function load() {
         stars = []
         for (let g = 0; g < NGAMES; g++) {
-            const k = "tl_s" + g
+            const k = KEY + g
             stars.push(unpack(settings.exists(k) ? settings.readNumber(k) : 0))
         }
         if (settings.exists("tl_lang")) txt.lang = settings.readNumber("tl_lang")
@@ -57,7 +61,7 @@ namespace save {
     export function record(g: number, L: number, n: number): boolean {
         if (n <= stars[g][L]) return false
         stars[g][L] = n
-        settings.writeNumber("tl_s" + g, pack(stars[g]))
+        settings.writeNumber(KEY + g, pack(stars[g]))
         return true
     }
 
