@@ -1,10 +1,10 @@
 // THINK:LAB logic tests: run the game's TypeScript in Node with small fakes.
 // Usage: node tests/logic.test.js <game dir> <path to pxt-core/built/web/typescript.js>
 // Checks: saves, every Robot Route level (its best score found by a separate solver),
-// thousands of What Comes Next? questions, one answer per Pixel Parts level,
-// every Lamp Logic circuit (solvable, wires clear of the boxes), every screen in
-// English and Bahasa Melayu stays on the screen, button mashing, and a perfect
-// player gets 3 stars everywhere.
+// thousands of What Comes Next? questions (and only 2 levels with counting), one answer
+// per Pixel Parts level, thousands of Bug Hunt copies, every screen in English and
+// Bahasa Melayu stays on the screen, button mashing, a perfect player gets 3 stars
+// everywhere, and a solved puzzle waits for A before the stars.
 const fs = require("fs"), path = require("path"), vm = require("vm")
 const root = process.argv[2] || "."
 const ts = require(path.resolve(process.argv[3] || "node_modules/pxt-core/built/web/typescript.js"))
@@ -69,10 +69,12 @@ const FILES = JSON.parse(fs.readFileSync(path.join(root, "pxt.json"), "utf8")).f
     .filter(f => f != "sfx.ts" && f != "main.ts")
 for (const f of FILES)
     vm.runInContext(ts.transpile(fs.readFileSync(path.join(root, f), "utf8")
-        .replace("    let mode = M_HOME", "    export let mode = M_HOME"),   // let the test see which screen is up
+        .replace("    let mode = M_HOME", "    export let mode = M_HOME")    // let the test see which screen is up
+        .replace("    let sel = 0 ", "    export function gameSelNow() { return sel }\n    let sel = 0 "),
         { target: ts.ScriptTarget.ES2017 }), ctx, { filename: f })
 const run = s => vm.runInContext(s, ctx)
-const { txt, save, robot, pattern, parts, gates, pz, info, ui } = ctx
+const { txt, save, robot, pattern, parts, bugs, pz, info, ui } = ctx
+const NL = 12
 const LANGS = [0, 1]
 
 // ---------- saves ----------
@@ -81,9 +83,12 @@ for (let t = 0; t < 2000; t++) {
     for (let i = 0; i < save.NLEVELS; i++) st.push(Math.floor(Math.random() * 4))
     check(JSON.stringify(save.unpack(save.pack(st))) == JSON.stringify(st), "save pack/unpack " + st)
 }
-check(save.unlocked([0, 0, 0, 0, 0, 0, 0, 0], 0) && !save.unlocked([0, 0, 0, 0, 0, 0, 0, 0], 1), "unlock: only level 1 at first")
-check(save.unlocked([1, 0, 0, 0, 0, 0, 0, 0], 1) && !save.unlocked([1, 0, 0, 0, 0, 0, 0, 0], 2), "unlock: one star opens the next level")
-check(save.nextLevel([3, 2, 0, 0, 0, 0, 0, 0]) == 2 && save.nextLevel([1, 1, 1, 1, 1, 1, 1, 1]) == 7, "next level")
+check(save.NLEVELS == NL, "12 levels per game")
+const zeros = Array(NL).fill(0)
+check(save.unlocked(zeros, 0) && !save.unlocked(zeros, 1), "unlock: only level 1 at first")
+check(save.unlocked([1].concat(zeros.slice(1)), 1) && !save.unlocked([1].concat(zeros.slice(1)), 2), "unlock: one star opens the next level")
+check(save.nextLevel([3, 2].concat(zeros.slice(2))) == 2 && save.nextLevel(Array(NL).fill(1)) == NL - 1, "next level")
+check(save.pack(Array(NL).fill(3)) == (1 << 24) - 1, "12 levels of 3 stars fit in 24 bits")
 check(pz.starsFor(5, 5) == 3 && pz.starsFor(7, 5) == 2 && pz.starsFor(8, 5) == 1, "stars from moves")
 
 // ---------- Robot Route: a separate solver ----------
@@ -111,14 +116,13 @@ function rStep(P, s, c) {
     }
     return [x, y, d, m]
 }
-// shortest list of actions (1,2,3 and the macro as 4) from the start to the goal; returns the actions
-function rBfs(P, d0, macro) {
+// the shortest program without REPEAT (breadth-first search over 1 forward, 2 left, 3 right)
+function rBfs(P, d0) {
     const full = (1 << P.chips.length) - 1
     const start = [P.s % 8, (P.s / 8) | 0, d0, 0]
     const key = s => s.join(",")
     const prev = new Map([[key(start), null]])
     let q = [start]
-    const acts = macro ? [1, 2, 3, 4] : [1, 2, 3]
     while (q.length) {
         const nq = []
         for (const s of q) {
@@ -128,9 +132,8 @@ function rBfs(P, d0, macro) {
                 while (prev.get(k)) { out.unshift(prev.get(k)[1]); k = prev.get(k)[0] }
                 return out
             }
-            for (const a of acts) {
-                let t = s
-                for (const c of (a == 4 ? macro : [a])) { t = rStep(P, t, c); if (!t) break }
+            for (const a of [1, 2, 3]) {
+                const t = rStep(P, s, a)
                 if (!t || prev.has(key(t))) continue
                 prev.set(key(t), [key(s), a]); nq.push(t)
             }
@@ -139,78 +142,84 @@ function rBfs(P, d0, macro) {
     }
     return null
 }
-function macros(K) {
-    const out = []
-    const rec = pre => { if (pre.length) out.push(pre.slice()); if (pre.length < K) for (const c of [1, 2, 3]) { pre.push(c); rec(pre); pre.pop() } }
-    rec([]); return out
+// does running prog `times` times solve the level?
+function rSolves(P, L, prog, times) {
+    let s = [P.s % 8, (P.s / 8) | 0, L.dir, 0]
+    for (let r = 0; r < times; r++) for (const c of prog) { s = rStep(P, s, c); if (!s) return false }
+    return s[0] + s[1] * 8 == P.g && s[3] == (1 << P.chips.length) - 1
+}
+// the shortest row that solves it with REPEAT 1..5 (every row up to `max` commands)
+function rBestLoop(P, L, max) {
+    for (let len = 1; len <= max; len++)
+        for (let k = 0; k < 3 ** len; k++) {
+            const prog = []
+            let v = k
+            for (let j = 0; j < len; j++) { prog.push(v % 3 + 1); v = (v / 3) | 0 }
+            for (let n = 1; n <= robot.MAX_REPEAT; n++) if (rSolves(P, L, prog, n)) return { prog, times: n }
+        }
+    return null
 }
 const robotSolutions = []
+check(robot.LEVELS.length == NL, "robot: 12 levels")
 robot.LEVELS.forEach((L, i) => {
     const P = rParse(L)
     check(P.s !== undefined && P.g !== undefined, `robot L${i + 1}: has a start and a flag`)
-    const seq = rBfs(P, L.dir, null)
-    let best = { main: seq, fn: [] }
-    // the best program that fits the level's slots
-    const fits = b => b.main && b.main.length <= L.mainSlots && b.fn.length <= L.fnSlots
-    let bestTot = seq && seq.length <= L.mainSlots ? seq.length : 999
-    if (L.fnSlots > 0) for (const m of macros(L.fnSlots)) {
-        const r = rBfs(P, L.dir, m)
-        if (r && r.length <= L.mainSlots && r.length + m.length < bestTot) { bestTot = r.length + m.length; best = { main: r, fn: m } }
+    const seq = rBfs(P, L.dir)
+    check(L.loop == (i >= 8), `robot L${i + 1}: REPEAT only in levels 9-12`)
+    check(L.slots <= 20 && (!L.loop || L.slots <= 6), `robot L${i + 1}: slots fit on the screen`)
+    let best
+    if (!L.loop) {
+        best = { prog: seq, times: 1 }
+        check(seq && seq.length == L.par, `robot L${i + 1}: par ${L.par} is the true best (${seq && seq.length})`)
+        check(L.slots >= L.par + 2, `robot L${i + 1}: room for a few extra moves`)
+    } else {
+        best = rBestLoop(P, L, L.slots)
+        check(best && best.prog.length == L.par, `robot L${i + 1}: par ${L.par} is the true best with REPEAT (${best && best.prog.length})`)
+        check(seq.length > L.slots, `robot L${i + 1}: needs REPEAT (without it: ${seq.length} > ${L.slots} slots)`)
     }
-    check(fits(best), `robot L${i + 1}: a solution fits the slots`)
-    check(bestTot == L.par, `robot L${i + 1}: par ${L.par} is the true best (${bestTot})`)
-    check(L.mainSlots <= 20 && (L.fnSlots == 0 || L.mainSlots <= 10), `robot L${i + 1}: slots fit on the screen`)
-    if (L.fnSlots > 0) check(seq.length > L.mainSlots, `robot L${i + 1}: needs F (without it: ${seq.length} > ${L.mainSlots} slots)`)
-    else check(L.mainSlots >= L.par + 2, `robot L${i + 1}: room for a few extra moves`)
     // run the solution in the game's own rules
-    const main = [], fn = []
-    for (let k = 0; k < L.mainSlots; k++) main.push(k < best.main.length ? best.main[k] : 0)
-    for (let k = 0; k < L.fnSlots; k++) fn.push(k < best.fn.length ? best.fn[k] : 0)
-    const t = robot.run(L, main, fn)
+    const prog = []
+    for (let k = 0; k < L.slots; k++) prog.push(k < best.prog.length ? best.prog[k] : 0)
+    const t = robot.run(L, prog, best.times)
     check(t.result == robot.R_OK, `robot L${i + 1}: the solution works in robot.run (result ${t.result})`)
-    robotSolutions.push({ main, fn })
-    // the empty program fails
-    const empty = main.map(() => 0)
-    check(robot.run(L, empty, fn.map(() => 0)).result == robot.R_EMPTY, `robot L${i + 1}: empty program`)
+    robotSolutions.push({ prog, times: best.times })
+    check(robot.run(L, prog.map(() => 0), 3).result == robot.R_EMPTY, `robot L${i + 1}: empty program`)
 })
 // robot.run agrees with the solver's model on random programs
 for (let t = 0; t < 4000; t++) {
     const i = t % robot.LEVELS.length, L = robot.LEVELS[i], P = rParse(L)
-    const main = [], fn = []
-    for (let k = 0; k < L.mainSlots; k++) main.push(Math.floor(Math.random() * (L.fnSlots ? 5 : 4)))
-    for (let k = 0; k < L.fnSlots; k++) fn.push(Math.floor(Math.random() * 4))
-    let s = [P.s % 8, (P.s / 8) | 0, L.dir, 0], res = robot.R_OK, any = false
-    outer: for (const c of main) {
+    const prog = []
+    for (let k = 0; k < L.slots; k++) prog.push(Math.floor(Math.random() * 4))
+    const times = L.loop ? 1 + Math.floor(Math.random() * robot.MAX_REPEAT) : 1
+    let s = [P.s % 8, (P.s / 8) | 0, L.dir, 0], res = robot.R_OK
+    outer: for (let r = 0; r < times; r++) for (const c of prog) {
         if (c == 0) continue
-        for (const d of (c == 4 ? fn : [c])) {
-            if (d == 0) continue
-            any = true
-            const n = rStep(P, s, d)
-            if (!n) { res = robot.R_WALL; break outer }
-            s = n
-        }
-        if (c == 4) any = any || fn.some(x => x)
+        const n = rStep(P, s, c)
+        if (!n) { res = robot.R_WALL; break outer }
+        s = n
     }
-    if (robot.used(main, fn) == 0) res = robot.R_EMPTY
+    if (robot.used(prog) == 0) res = robot.R_EMPTY
     else if (res != robot.R_WALL) {
         const full = s[3] == (1 << P.chips.length) - 1
         res = !full ? robot.R_CHIPS : s[0] + s[1] * 8 != P.g ? robot.R_NOT_THERE : robot.R_OK
     }
-    const got = robot.run(L, main, fn).result
-    check(got == res, `robot.run L${i + 1} ${main}|${fn}: ${got} vs model ${res}`)
+    const got = robot.run(L, prog, times).result
+    check(got == res, `robot.run L${i + 1} ${prog} x${times}: ${got} vs model ${res}`)
 }
 
 // ---------- What Comes Next? ----------
-for (let L = 0; L < 8; L++) {
+const countingLevels = new Set()
+for (let L = 0; L < NL; L++) {
     for (let t = 0; t < 3000; t++) {
         const q = pattern.make(L)
         const ans = q.seq[q.hole]
         const ok = q.seq.length == 6 && q.choices.length == 3 && q.choices[q.answer] == ans &&
-            new Set(q.choices).size == 3 && q.hole >= 0 && q.hole < 6 && (L == 7 ? q.hole > 0 && q.hole < 5 : q.hole == 5)
+            new Set(q.choices).size == 3 && q.hole >= 0 && q.hole < 6 && (L == NL - 1 ? q.hole > 0 && q.hole < 5 : q.hole == 5)
         check(ok, `pattern L${L + 1}: bad question ${JSON.stringify(q)}`)
         for (const v of q.seq.concat(q.choices)) {
             const k = pattern.kindOf(v), a = pattern.aOf(v), b = pattern.bOf(v)
-            const good = (k == 1 && a < 5 && b < 6) || (k == 2 && a >= 0 && a <= 99) || (k == 3 && a < 4 && b < 6) || (k == 4 && a >= 1 && a <= 9 && b < 6)
+            const good = (k == 1 && a < 5 && b < 6) || (k == 2 && a >= 1 && a <= 20) || (k == 3 && a < 4 && b < 6) || (k == 4 && a >= 1 && a <= 9 && b < 6) || (k == 5 && a < 8 && b < 6)
+            if (k == 2 || k == 4) countingLevels.add(L)
             if (!good) { check(false, `pattern L${L + 1}: tile out of range ${v}`); break }
         }
         // every wrong choice is the same kind of tile as the answer
@@ -218,9 +227,11 @@ for (let L = 0; L < 8; L++) {
         if (fails > 50) break
     }
 }
+check(countingLevels.size == 2 && countingLevels.has(6) && countingLevels.has(8), `pattern: counting only in levels 7 and 9 (got ${[...countingLevels].map(l => l + 1)})`)
 check(pattern.starsFor(0) == 3 && pattern.starsFor(2) == 2 && pattern.starsFor(3) == 1, "pattern stars")
 
 // ---------- Pixel Parts: exactly one set of parts makes the goal ----------
+check(parts.LEVELS.length == NL, "parts: 12 levels")
 parts.LEVELS.forEach((L, i) => {
     check(L.parts.every(p => p.length == 25), `parts L${i + 1}: 25 cells per part`)
     const goal = parts.goal(L)
@@ -233,56 +244,36 @@ parts.LEVELS.forEach((L, i) => {
     check(L.parts.length >= L.answer.length + 1 && L.parts.length <= 6, `parts L${i + 1}: at least one decoy, at most 6 parts`)
 })
 
-// ---------- Lamp Logic ----------
-gates.LEVELS.forEach((L, i) => {
-    const ng = gates.ngates(L)
-    for (let g = 0; g < ng; g++) {
-        const a = L.gates[g * 5 + 1], b = L.gates[g * 5 + 2]
-        check(a < L.n + g && b < L.n + g, `logic L${i + 1}: gate ${g} uses a later node`)
-    }
-    check(!gates.solved(L, L.start), `logic L${i + 1}: not solved at the start`)
-    const mf = gates.minFlips(L)
-    check(mf >= 1 && mf <= L.n, `logic L${i + 1}: can be solved (${mf} flips)`)
-    // every node is used by something
-    const usedBy = new Set()
-    for (let g = 0; g < ng; g++) { usedBy.add(L.gates[g * 5 + 1]); if (L.gates[g * 5] != gates.NOT) usedBy.add(L.gates[g * 5 + 2]) }
-    for (let k = 0; k < gates.nlamps(L); k++) usedBy.add(L.lamps[k * 2])
-    for (let n = 0; n < L.n + ng; n++) check(usedBy.has(n), `logic L${i + 1}: node ${n} goes nowhere`)
-    // boxes on screen, wires clear of the boxes
-    const boxes = []
-    for (let g = 0; g < ng; g++) boxes.push([L.gates[g * 5 + 3], L.gates[g * 5 + 4], gates.GW, gates.GH])
-    for (let s = 0; s < L.n; s++) boxes.push([gates.SW_X, L.sy[s], gates.SW_W, gates.SW_H])
-    for (const [x, y, w, h] of boxes) check(x >= 0 && y >= 13 && x + w <= 160 && y + h <= 108, `logic L${i + 1}: box ${x},${y} off the play area`)
-    const segs = []
-    for (let g = 0; g < ng; g++)
-        for (let k = 0; k < (L.gates[g * 5] == gates.NOT ? 1 : 2); k++) {
-            const p = gates.inPort(L, g, k)
-            segs.push(gates.wire(L, L.gates[g * 5 + 1 + k], p[0], p[1]))
-        }
-    for (let k = 0; k < gates.nlamps(L); k++) {
-        const src = L.lamps[k * 2], p = gates.outPort(L, src)
-        segs.push(gates.wire(L, src, gates.LAMP_X - gates.LAMP_R - 1, p[1]))
-        check(p[1] - 15 >= 12 && p[1] + gates.LAMP_R + 3 <= 108, `logic L${i + 1}: lamp ${k} and its label fit`)
-    }
-    for (const w of segs) for (let s = 0; s < 3; s++) {
-        const [x1, y1, x2, y2] = w.slice(s * 4, s * 4 + 4)
-        for (const [bx, by, bw, bh] of boxes) {
-            // strictly inside the box (touching its edge at a port is fine)
-            const minx = Math.min(x1, x2), maxx = Math.max(x1, x2), miny = Math.min(y1, y2), maxy = Math.max(y1, y2)
-            if (maxx > bx && minx < bx + bw - 1 && maxy > by && miny < by + bh - 1)
-                check(false, `logic L${i + 1}: wire ${x1},${y1}-${x2},${y2} crosses box at ${bx},${by}`)
-        }
+// ---------- Bug Hunt ----------
+check(bugs.LEVELS.length == NL, "bugs: 12 levels")
+bugs.LEVELS.forEach((L, i) => {
+    check(L.n == 5 || L.n == 8, `bugs L${i + 1}: 5x5 or 8x8`)
+    check(L.pic.length == L.n * L.n, `bugs L${i + 1} (${L.name}): ${L.pic.length} pixels, want ${L.n * L.n}`)
+    check([...L.pic].every(ch => ".#rbygpouk w".includes(ch) && ch != " "), `bugs L${i + 1}: unknown colour letter`)
+    check(L.name.length <= 12 && L.nameMs.length <= 12, `bugs L${i + 1}: name too long`)
+    if (i > 0) check(L.nbugs >= bugs.LEVELS[i - 1].nbugs, `bugs L${i + 1}: never fewer bugs than the level before`)
+    for (let t = 0; t < 500; t++) {
+        const cp = bugs.make(L)
+        let diff = []
+        for (let p = 0; p < L.pic.length; p++) if (cp.pic[p] != L.pic[p]) diff.push(p)
+        const ok = cp.bugAt.length == L.nbugs && diff.length == L.nbugs && diff.every(p => cp.bugAt.includes(p)) &&
+            (!L.subtle || diff.every(p => L.pic[p] != "." && cp.pic[p] != "."))
+        if (!ok) { check(false, `bugs L${i + 1}: bad copy ${JSON.stringify(cp)}`); break }
+        let fixed = cp.pic
+        for (const p of cp.bugAt) fixed = bugs.fix(L, fixed, p)
+        check(fixed == L.pic, `bugs L${i + 1}: fixing every bug gives the goal`)
     }
 })
+check(bugs.starsFor(0) == 3 && bugs.starsFor(2) == 2 && bugs.starsFor(3) == 1, "bug stars")
 
 // ---------- every puzzle: draws on screen, survives mashing, perfect player gets 3 stars ----------
 const BTNS = [1, 2, 3, 4, 5, 6]
-function make(g, L) { return run(["new RobotGame(", "new PatternGame(", "new PartsGame(", "new LogicGame("][g] + L + ")") }
+function make(g, L) { return run(["new RobotGame(", "new PatternGame(", "new PartsGame(", "new BugGame("][g] + L + ")") }
 function drawIt(p, label) { where = label; p.draw(new FakeImage(160, 128)); p.help() }
 function tick(p, ms) { for (let k = 0; k < ms; k += 50) { now += 50; p.update(now) } }
 for (const lang of LANGS) {
     txt.lang = lang
-    for (let g = 0; g < 4; g++) for (let L = 0; L < 8; L++) {
+    for (let g = 0; g < 4; g++) for (let L = 0; L < NL; L++) {
         const p = make(g, L)
         drawIt(p, `game ${g} L${L + 1} lang ${lang}`)
         for (let k = 0; k < 400 && !p.done; k++) {
@@ -299,18 +290,23 @@ robot.LEVELS.forEach((L, i) => {
     const p = make(0, i)
     const sol = robotSolutions[i]
     // enter the program with the buttons: move to each slot, press UP until the command shows
-    const all = sol.main.concat(sol.fn)
-    for (let s = 0; s < all.length; s++) {
+    for (let s = 0; s < sol.prog.length; s++) {
         let guard = 0
-        while (p.get(s) != all[s] && guard++ < 6) p.key(pz.BTN_UP)
+        while (p.get(s) != sol.prog[s] && guard++ < 6) p.key(pz.BTN_UP)
         p.key(pz.BTN_RIGHT)
+    }
+    if (L.loop) {
+        // the cursor is on the repeat box now
+        check(p.onRepeat(), `robot L${i + 1}: RIGHT after the last slot reaches the repeat box`)
+        while (p.times != sol.times) p.key(pz.BTN_UP)
+        drawIt(p, `robot L${i + 1} repeat`)
     }
     p.key(pz.BTN_A)
     tick(p, 30000)
     check(p.done && p.stars == 3, `robot L${i + 1}: perfect program gets 3 stars (done ${p.done}, ${p.stars})`)
     drawIt(p, `robot L${i + 1} solved`)
 })
-for (let L = 0; L < 8; L++) {
+for (let L = 0; L < NL; L++) {
     const p = make(1, L)
     for (let q = 0; q < 5; q++) {
         while (p.sel != p.q.answer) p.key(pz.BTN_RIGHT)
@@ -335,29 +331,33 @@ parts.LEVELS.forEach((L, i) => {
     tick(p, 2000)
     check(p.done && p.stars == 3, `parts L${i + 1}: perfect picks get 3 stars`)
 })
-gates.LEVELS.forEach((L, i) => {
+bugs.LEVELS.forEach((L, i) => {
+    // walk the cursor to each bug and fix it
+    const goTo = (p, target) => {
+        let guard = 0
+        while (p.cur % L.n != target % L.n && guard++ < 20) p.key(pz.BTN_RIGHT)
+        while (Math.floor(p.cur / L.n) != Math.floor(target / L.n) && guard++ < 40) p.key(pz.BTN_DOWN)
+    }
     const p = make(3, i)
-    // find the closest solution and flip only those switches
-    let best = null
-    for (let m = 0; m < (1 << L.n); m++) {
-        const sw = []; let f = 0
-        for (let k = 0; k < L.n; k++) { sw.push((m >> k) & 1); if (sw[k] != L.start[k]) f++ }
-        if (gates.solved(L, sw) && (!best || f < best.f)) best = { sw, f }
-    }
-    for (let k = 0; k < L.n; k++) {
-        while (p.sel != k) p.key(pz.BTN_DOWN)
-        if (p.sw[k] != best.sw[k]) p.key(pz.BTN_A)
-    }
-    drawIt(p, `logic L${i + 1} solved`)
-    tick(p, 2000)
-    check(p.done && p.stars == 3, `logic L${i + 1}: fewest flips get 3 stars`)
+    for (const b of p.bugAt.slice()) { goTo(p, b); p.key(pz.BTN_A); drawIt(p, `bugs L${i + 1} fixing`) }
+    tick(p, 1000)
+    check(p.done && p.stars == 3, `bugs L${i + 1}: fixing only the bugs gets 3 stars`)
+    // one tap on a right pixel: 2 stars
+    const w = make(3, i)
+    let right = 0
+    while (w.bugAt.includes(right)) right++
+    goTo(w, right); w.key(pz.BTN_A)
+    check(!w.done && w.mistakes == 1, `bugs L${i + 1}: a right pixel is a mistake`)
+    for (const b of w.bugAt.slice()) { goTo(w, b); w.key(pz.BTN_A); w.key(pz.BTN_A) }   // a second tap on a fixed bug is free
+    tick(w, 1000)
+    check(w.done && w.stars == 2, `bugs L${i + 1}: one mistake gets 2 stars (${w.stars}, ${w.mistakes})`)
 })
 
 // ---------- the whole app: every screen in both languages ----------
 run("app.init()")
 const press = b => { handlers[b](); now += 50; updateFn(); renderFn(new FakeImage(160, 128)) }
 function screen(label) { where = label; now += 450; updateFn(); renderFn(new FakeImage(160, 128)) }
-const M = ["home", "games", "levels", "intro", "play", "result", "pause"]
+const M = ["home", "games", "levels", "intro", "play", "result", "pause", "solved"]
 const at = (want, label) => check(M[ctx.app.mode] == want, `${label}: on ${M[ctx.app.mode]}, expected ${want}`)
 for (const lang of LANGS) {
     txt.lang = lang
@@ -374,10 +374,29 @@ for (const lang of LANGS) {
         if (M[ctx.app.mode] == "play") {
             press("menu"); screen("pause " + tag); at("pause", tag)
             press("down"); press("down"); press("A"); screen("quit " + tag); at("levels", "quit " + tag)
-        } else check(M[ctx.app.mode] == "result", `${tag}: after mashing on ${M[ctx.app.mode]}`)
-        while (M[ctx.app.mode] != "home") { press("B"); screen("back " + tag) }
+        } else {
+            // mashing solved it: the puzzle waits for A, then the stars
+            check(M[ctx.app.mode] == "solved" || M[ctx.app.mode] == "result", `${tag}: after mashing on ${M[ctx.app.mode]}`)
+            if (M[ctx.app.mode] == "solved") { press("B"); press("left"); now += 5000; screen("solved " + tag); at("solved", "waits " + tag); press("A"); screen("result " + tag); at("result", tag) }
+        }
+        for (let k = 0; k < 10 && M[ctx.app.mode] != "home"; k++) { press("B"); screen("back " + tag) }
+        at("home", "back home " + tag)
     }
 }
+// a solved puzzle stays on screen until A, then the stars (Pixel Parts level 1: parts 1 and 2)
+txt.lang = 0
+press("A")                                        // games: the cursor is on the last game played
+for (let k = 0; k < 4 && ctx.app.gameSelNow() != 2; k++) press(k % 2 ? "down" : "left")
+press("A"); press("A"); press("A")
+at("play", "parts L1 via the app")
+press("A"); press("right"); press("A")
+for (let k = 0; k < 20; k++) screen("solved wait")
+at("solved", "parts L1 solved, waiting")
+for (const b of ["B", "up", "down", "left", "right", "menu"]) { press(b); at("solved", "parts L1 solved after " + b) }
+check(save.stars[2][0] == 3, "the stars are saved before A")
+press("A"); screen("result after A"); at("result", "A shows the stars")
+for (let k = 0; k < 10 && M[ctx.app.mode] != "home"; k++) { press("B"); screen("back") }
+
 // tips and texts: the tip panel holds 4 lines of 25, the about text 2 lines of 26
 for (const lang of LANGS) {
     txt.lang = lang
@@ -385,7 +404,7 @@ for (const lang of LANGS) {
         check(txt.wrap(info.about(g), 26).length <= 2, `about g${g} lang ${lang}: more than 2 lines`)
         check(info.name(g).length <= 12, `name g${g} lang ${lang}: too long`)
         check(ui.tinyWidth(info.skill(g)) <= 70, `skill g${g} lang ${lang}: too wide`)
-        for (let L = 0; L < 8; L++) check(txt.wrap(info.tip(g, L), 25).length <= 5, `tip g${g} L${L + 1} lang ${lang}: more than 5 lines`)
+        for (let L = 0; L < NL; L++) check(txt.wrap(info.tip(g, L), 25).length <= 5, `tip g${g} L${L + 1} lang ${lang}: more than 5 lines`)
     }
 }
 // a result screen for every star count, and the last level (no "next")

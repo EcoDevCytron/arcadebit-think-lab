@@ -11,6 +11,9 @@ namespace pg {
     export const TILE = 22
     export const CH_Y = 66
     export const CH_SIZE = 30
+    /** the K_PIX ring, clockwise from the top left corner */
+    export const RING_X = [0, 1, 2, 2, 2, 1, 0, 0]
+    export const RING_Y = [0, 0, 0, 1, 2, 2, 2, 1]
 
     /** draw tile t in a box of `size` px at x, y */
     export function drawTile(c: Image, t: number, x: number, y: number, size: number) {
@@ -38,6 +41,18 @@ namespace pg {
             else c.print(s, cx - s.length * 3, cy - 3, art.WHITE, ui.F)
         } else if (k == pattern.K_ARROW) {
             ui.arrow(c, cx, cy, a, r, COLOURS[b])
+        } else if (k == pattern.K_PIX) {
+            // a 3x3 pixel ring; one pixel is lit
+            const d = size >= 28 ? 7 : 5
+            const step = d + 1
+            const x0 = cx - Math.idiv(3 * step - 1, 2)
+            const y0 = cy - Math.idiv(3 * step - 1, 2)
+            for (let p = 0; p < 9; p++) {
+                const col = p % 3
+                const row = Math.idiv(p, 3)
+                c.fillRect(x0 + col * step, y0 + row * step, d, d, p == 4 ? art.BG : art.DBLUE)
+            }
+            c.fillRect(x0 + pg.RING_X[a] * step, y0 + pg.RING_Y[a] * step, d, d, COLOURS[b])
         } else if (k == pattern.K_DOTS) {
             // dots on a 3x3 grid, filled row by row
             // square dots: 3 px in the row, 4 px in the bigger choice tiles (easy to count)
