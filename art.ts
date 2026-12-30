@@ -104,4 +104,91 @@ namespace art {
         "..#.." + "..#.." + "#.#.#" + ".###." + "..#..",
         "..#.." + ".#..." + "#####" + ".#..." + "..#.."]
     export const LED_HEART_SMALL = ".#.#." + "#####" + "#####" + ".###." + "..#.."
+    export const LED_CUP = "#####" + "#####" + ".###." + "..#.." + ".###."
+
+    // ---------- players ----------
+    /** the colours a player can pick for their robot */
+    export const AVATARS = [BLUE, ORANGE, GREEN, PINK, PURPLE, RED]
+
+    // the player's robot, 16x16; colour 3 (blue) is swapped for the player's colour
+    export const BOT = img`
+        . . . . . . . 4 . . . . . . . .
+        . . . . . . . 4 . . . . . . . .
+        . . . . . . 4 4 4 . . . . . . .
+        . . 3 3 3 3 3 3 3 3 3 3 3 . . .
+        . 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+        . 3 3 1 1 1 3 3 3 1 1 1 3 3 . .
+        . 3 3 1 f f 3 3 3 1 f f 3 3 . .
+        . 3 3 1 f f 3 3 3 1 f f 3 3 . .
+        . 3 3 3 3 3 3 3 3 3 3 3 3 3 . .
+        . 3 3 3 3 4 4 4 4 4 3 3 3 3 . .
+        . . 3 3 3 3 3 3 3 3 3 3 3 . . .
+        . . . . . 9 9 9 9 9 . . . . . .
+        . . . 3 3 3 3 3 3 3 3 3 . . . .
+        . . 3 3 3 a a 3 a a 3 3 3 . . .
+        . . 3 3 3 3 3 3 3 3 3 3 3 . . .
+        . . . 9 9 . . . . . 9 9 . . . .
+    `
+
+    /** the player's robot in their colour */
+    export function bot(colour: number): Image {
+        const im = BOT.clone()
+        if (colour != BLUE) im.replace(BLUE, colour)
+        return im
+    }
+
+    // the cup on the "all levels done" screen, 16x16
+    export const CUP = img`
+        . . 4 4 4 4 4 4 4 4 4 4 4 4 . .
+        4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+        4 . 4 4 4 4 4 4 4 4 4 1 4 4 . 4
+        4 . 4 4 4 4 4 4 4 4 4 1 4 4 . 4
+        4 . 4 4 4 4 4 4 4 4 1 4 4 4 . 4
+        . 4 4 4 4 4 4 4 4 4 4 4 4 4 4 .
+        . . 4 4 4 4 4 4 4 4 4 4 4 4 . .
+        . . . 4 4 4 4 4 4 4 4 4 4 . . .
+        . . . . 4 4 4 4 4 4 4 4 . . . .
+        . . . . . . 7 4 4 7 . . . . . .
+        . . . . . . . 4 4 . . . . . . .
+        . . . . . . . 4 4 . . . . . . .
+        . . . . . . 7 4 4 7 . . . . . .
+        . . . . 7 7 7 7 7 7 7 7 . . . .
+        . . . . 7 7 7 7 7 7 7 7 . . . .
+        . . . 7 7 7 7 7 7 7 7 7 7 . . .
+    `
+
+    // a small cup on a finished game card, 9x7
+    export const CUP_SMALL = img`
+        4 4 4 4 4 4 4 4 4
+        4 . 4 4 4 4 4 . 4
+        . 4 4 4 4 4 4 4 .
+        . . 4 4 4 4 4 . .
+        . . . . 4 . . . .
+        . . . 7 7 7 . . .
+        . . 7 7 7 7 7 . .
+    `
+
+    // sound and screen panel icons, 9x9, white (drawn over a coloured tile)
+    export const ICON_VOL = img`
+        . . . . 1 . . . .
+        . . . 1 1 . . 1 .
+        1 1 1 1 1 . 1 . 1
+        1 1 1 1 1 . . . 1
+        1 1 1 1 1 . 1 . 1
+        1 1 1 1 1 . . . 1
+        1 1 1 1 1 . 1 . 1
+        . . . 1 1 . . 1 .
+        . . . . 1 . . . .
+    `
+    export const ICON_SUN = img`
+        . . . . 1 . . . .
+        . 1 . . . . . 1 .
+        . . . 1 1 1 . . .
+        . . 1 1 1 1 1 . .
+        1 . 1 1 1 1 1 . 1
+        . . 1 1 1 1 1 . .
+        . . . 1 1 1 . . .
+        . 1 . . . . . 1 .
+        . . . . 1 . . . .
+    `
 }
