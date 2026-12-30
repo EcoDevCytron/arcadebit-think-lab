@@ -1,9 +1,9 @@
 // ============================================================
 //  Drawing helpers shared by every screen: text, panels, stars,
-//  the header and help line, a tiny 3x5 font (copyright line,
-//  labels), arrows and 5x5 grids.
-//  Screen: 160x128 on the ARCADE:BIT, the simulator shows 160x120,
-//  so only the help line lives below y = 120.
+//  the header and controls hints, a tiny 3x5 font (copyright
+//  line, labels), arrows and 5x5 grids.
+//  The real ARCADE:BIT screen shows 160x120 (measured), like the
+//  simulator, so nothing is drawn at y 120 or below.
 // ============================================================
 
 namespace ui {
@@ -72,10 +72,25 @@ namespace ui {
         if (right.length > 0) c.print(right, 157 - right.length * 6, 2, art.WHITE, F)
     }
 
-    /** controls reminder on the bottom line (only visible on the ARCADE:BIT screen) */
-    export function help(c: Image, s: string) {
-        c.fillRect(0, 120, 160, 8, art.BLACK)
-        tinyCenter(c, s, 121, art.LIGHT)
+    /** the visible screen is 160x120: rows 120-127 of the canvas are never seen */
+    export const SCREEN_H = 120
+    /** the controls hint line near the bottom (tiny font, rows 113-117) */
+    export const HINT_Y = 113
+
+    /** a controls hint: tiny, light, centred */
+    export function hint(c: Image, s: string, y: number) {
+        tinyCenter(c, s, y, art.LIGHT)
+    }
+
+    /** top of the controls strip */
+    export const STRIP_Y = 107
+
+    /** the controls hint as a strip over the bottom rows (107-119), for screens that are full;
+     *  app.ts shows it after a few seconds without a key and hides it on the next key */
+    export function hintStrip(c: Image, s: string) {
+        c.fillRect(0, STRIP_Y, 160, SCREEN_H - STRIP_Y, art.BLACK)
+        c.fillRect(0, STRIP_Y, 160, 1, art.GREY)
+        hint(c, s, STRIP_Y + 4)
     }
 
     export function stars(c: Image, x: number, y: number, n: number) {

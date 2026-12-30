@@ -1,5 +1,6 @@
 // Writes the simulator step files (see simrun.js in the ARCADE:BIT GameDev skill):
-//   tests/sim-steps.json  a fresh save in English: menus, a new player, the white-button panel,
+//   tests/sim-steps.json  a fresh save in English: menus (and the home screen's controls strip
+//                         after 6 s without a key), a new player, the white-button panel,
 //                         then level 1 of every game played to its result
 //   tests/sim-tour.json   with tests/tour-hooks.ts (a version 0.2 save with every level open, which
 //                         becomes Player 1; Bahasa Malaysia): the tip and the start of all 48 levels,
@@ -16,6 +17,8 @@ const QUIT = [...MENU, ...K(D, 2), ...K(A), ...W(300)]      // pause, "quit leve
 
 const steps = [
     ...W(4000), ...S("01_home"),
+    // no key for 6 s: the controls strip pops up over the bottom of the home screen
+    ...W(3000), ...S("01b_home_hint"),
     ...K(D), ...K(A), ...W(300), ...S("02_home_bm"), ...K(A), ...K(U),
     ...K(A), ...W(300), ...S("02b_players_new"),
     ...K(A), ...W(300), ...S("02c_avatar"), ...K(R, 2), ...W(200), ...S("02d_avatar_green"),

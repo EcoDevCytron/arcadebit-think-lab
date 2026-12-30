@@ -37,6 +37,8 @@ class Puzzle {
     msgCol: number
     /** LED picture to show */
     led: string
+    /** set by app.ts: the controls hint is shown in the message line instead of the message */
+    hideMsg: boolean
 
     constructor() {
         this.done = false
@@ -45,12 +47,13 @@ class Puzzle {
         this.msg = ""
         this.msgCol = art.LIGHT
         this.led = art.LED_THINK
+        this.hideMsg = false
     }
 
     key(b: number) { }
     update(now: number) { }
     draw(c: Image) { }
-    /** controls for the bottom line */
+    /** controls, shown in the message line when there is no message (app.ts) */
     help(): string { return "" }
 
     say(m: string, col: number) {
@@ -61,6 +64,6 @@ class Puzzle {
 
     /** the message line at y (centred, wrapped to 2 lines) */
     drawMsg(c: Image, y: number) {
-        if (this.msg.length > 0) ui.paraCenter(c, this.msg, y, 26, this.msgCol, 9)
+        if (this.msg.length > 0 && !this.hideMsg) ui.paraCenter(c, this.msg, y, 26, this.msgCol, 9)
     }
 }

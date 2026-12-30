@@ -22,6 +22,11 @@ stars (1 to 3) are shown and the next level opens. Text is in English and Bahasa
   is last and needs **A held for 1 second** (a green bar fills; letting go cancels), and B goes to the
   levels screen, never into the level. Finished games show a small cup on their card.
 * Version 0.3 on the home screen; the language item says "Bahasa Malaysia".
+* **Controls hints you can see.** The real ARCADE:BIT screen shows 160x120 (measured), so the old help
+  line at y 120-127 was never seen. Now every hint is inside the screen: the games, levels and stars
+  screens moved up a few pixels to make room for it, the level tip says "A: START   B: BACK", a level shows
+  its controls in the message line (when there is no message, or after 6 s without a key), and the full
+  home screen shows a controls strip after 6 s without a key (the next key hides it).
 
 **Changes in version 0.2 (from teachers' feedback):**
 * Lamp Logic was too hard for young children. It is kept for vol 2 in [`vol2/`](vol2/) and replaced by
@@ -50,13 +55,11 @@ stars (1 to 3) are shown and the next level opens. Text is in English and Bahasa
 | ![](docs/screenshots/05_intro.png) | ![](docs/screenshots/06_robot.png) | ![](docs/screenshots/07_robot_solved.png) | ![](docs/screenshots/08_result.png) |
 | **Robot Route: REPEAT (BM)** | **What's Next?** | **What's Next?: pixels (BM)** | **Pixel Parts** |
 | ![](docs/screenshots/09_robot_repeat.png) | ![](docs/screenshots/10_pattern.png) | ![](docs/screenshots/11_pattern_pixels.png) | ![](docs/screenshots/12_parts.png) |
-| **Pixel Parts: castle (BM)** | **Bug Hunt** | **Bug Hunt: colour (BM)** | |
-| ![](docs/screenshots/13_parts_castle.png) | ![](docs/screenshots/14_bugs.png) | ![](docs/screenshots/15_bugs_colour.png) | |
+| **Pixel Parts: castle (BM)** | **Bug Hunt** | **Bug Hunt: colour (BM)** | **Home: controls after 6 s without a key** |
+| ![](docs/screenshots/13_parts_castle.png) | ![](docs/screenshots/14_bugs.png) | ![](docs/screenshots/15_bugs_colour.png) | ![](docs/screenshots/24_home_hint.png) |
 
-The screenshots come from the simulator (160x120). The real ARCADE:BIT screen is also 160x120 (measured),
-so the controls help line that the older screens draw at y 120-127 is **not seen on the console either**.
-The screens added in 0.3 (players, robot picker, delete, Sound & screen panel, ALL DONE!) draw their
-hints above y 120. Moving the older screens' help lines up is still to do.
+The screenshots come from the simulator, which shows 160x120 like the real ARCADE:BIT screen (measured).
+Nothing is drawn at y 120 or below, so every controls hint in the screenshots is also seen on the console.
 
 ## The four games
 
@@ -69,14 +72,16 @@ hints above y 120. Moving the older screens' help lines up is still to do.
 
 ## Playing
 
-* **Home:** Play, or switch the language (English / Bahasa Malaysia). The language is saved.
+* **Home:** Play, or switch the language (English / Bahasa Malaysia). The language is saved. After 6 s
+  without a key a strip with the controls pops up at the bottom; the next key hides it.
 * **Who is playing?:** 3 player slots with their robot, stars out of 144 and one bar per game. A plays,
   "+ New player" picks a robot colour first, B goes home, RIGHT deletes the player (after a Yes/No question).
 * **Choose a puzzle:** the player's name, then 4 cards, each with its stars out of 36 (and a cup when all
   12 levels are done). B goes back to the players.
 * **Levels:** finishing a level (1-3 stars) opens the next one, and the best result is kept.
 * **Controls:**
-  * Each game shows its own controls on the bottom line.
+  * Each game shows its own controls in the message line under the puzzle when there is no message. A
+    message (for example "Oops! You hit a wall.") takes its place until 6 s pass without a key.
   * The **white MENU button** opens Sound & screen anywhere (Volume, Brightness). In a level it pauses the
     level and also has Continue (chosen first), Restart level and Quit level.
 * **Solved:** the puzzle stays on the screen with a green "Solved! Press A" ribbon. A shows the stars.
@@ -102,7 +107,7 @@ hints above y 120. Moving the older screens' help lines up is still to do.
 | `vol2/` | Lamp Logic, kept for THINK:LAB vol 2 (not built) |
 | `info.ts` | Game names, skills, descriptions and the 48 level tips (English and BM) |
 | `save.ts` | 3 player slots (robot colour, stars 2 bits per level), language, volume and brightness in the ARCADE:BIT settings; moves a 0.2 save into Player 1 |
-| `ui.ts`, `txt.ts` | Drawing helpers, the 3x5 font for the help line / text in two languages, word wrap |
+| `ui.ts`, `txt.ts` | Drawing helpers, the 3x5 font for the controls hints / text in two languages, word wrap |
 | `art.ts`, `logo.ts`, `sfx.ts`, `leds.ts` | Colours, icons, the players' robot and the cups, the Cytron Education logo, sounds, the 5x5 LEDs |
 | `assets/cytron-education-logo.png` | Logo source; `tools/make_logo.py` turns it into `logo.ts` |
 | `hw/arcadebit/` | The ARCADE:BIT hardware package (unchanged, checksum-checked) |
@@ -130,15 +135,15 @@ hints above y 120. Moving the older screens' help lines up is still to do.
 | What's Next?: 36,000 generated questions (3,000 per level). Each has exactly one correct choice, 3 different choices, tiles in range and the gap in the right place. Counting tiles (numbers, dots) appear in levels 7 and 9 only. | same | Pass |
 | Pixel Parts: every level has exactly **one** set of parts that makes the goal | same | Pass |
 | Bug Hunt: every picture has the right size and colours, and 6,000 generated copies each have exactly the level's number of bugs (only colour changes in the "wrong colour" levels). Fixing every bug gives the goal. | same | Pass |
-| Every screen in English **and** BM: nothing is drawn off screen and every text fits | same | Pass |
+| Every screen in English **and** BM fits the real 160x120 screen: no text, pixel, line, box, circle or picture (at its real size) at y 120 or below or off the sides, also after 6 s without a key; every screen with controls shows its hint inside the screen (the home strip only after 6 s) | same | Pass |
 | Random button mashing on all 48 levels in both languages: no crash, 1-3 stars | same | Pass |
 | A perfect player gets 3 stars on all 48 levels; one pattern mistake or one wrong Bug Hunt tap gives 2 stars | same | Pass |
 | A solved puzzle stays on screen (other buttons do nothing; MENU only opens the panel), the stars are saved already, and A shows them | same | Pass |
 | Players: a new player picks a robot (B backs out without making one), 3 slots, separate stars, RIGHT asks before deleting ("No" and B keep the player, "Yes" removes its keys), RIGHT on an empty slot does nothing; a 0.2 save becomes Player 1 (old keys removed, language kept, loading twice changes nothing, a second old save goes to the next free slot); at most 18 settings entries | same | Pass |
 | White-button panel: opens on any screen, volume 0-10 and brightness 1-10 stop at their ends and reach `music.setVolume` / `screen.setBrightness`, nothing is written until it closes, B/MENU close it; in a level the level does not run while it is open, Continue (chosen first), Restart and Quit level work | same | Pass |
-| ALL DONE! after level 12 (both languages): buttons mashed in the first 1.5 s do nothing, the first choice is "Choose a puzzle", a tap of A on "Play again" does nothing, A held 0.5 s and let go does nothing, A held 1 s plays level 12 again, B goes to the levels; CHAMPION! when all 48 have a star | same | Pass (84,750 checks in total) |
-| Simulator, fresh save: menus, a new player and robot, then level 1 of each game, with the solved screen and the stars; the players screen and the white-button panel | the skill's `simbuild.sh` + `simrun.js` with `tests/sim-steps.json` | Pass, no errors, screenshots checked by eye (v0.3) |
-| Simulator tour (`tests/tour-hooks.ts` writes a 0.2 save with every level open, in BM, which becomes Player 1): the tip and the start of all 48 levels, a REPEAT program run in Robot Route level 9, and Pixel Parts level 12 solved: ALL DONE!, quick A/B ignored, hold bar, letting go, replay | same with `tests/sim-tour.json` (`node tools/sim-tour.js` writes both files) | Pass, no errors, screenshots checked by eye (v0.3) |
+| ALL DONE! after level 12 (both languages): buttons mashed in the first 1.5 s do nothing, the first choice is "Choose a puzzle", a tap of A on "Play again" does nothing, A held 0.5 s and let go does nothing, A held 1 s plays level 12 again, B goes to the levels; CHAMPION! when all 48 have a star | same | Pass (about 85,100 checks in total; mashing is random) |
+| Simulator, fresh save: menus (and the home controls strip after 6 s without a key), a new player and robot, then level 1 of each game, with the solved screen and the stars; the players screen and the white-button panel | the skill's `simbuild.sh` + `simrun.js` with `tests/sim-steps.json` | Pass, no errors, screenshots checked by eye (v0.3, with the hints inside 160x120) |
+| Simulator tour (`tests/tour-hooks.ts` writes a 0.2 save with every level open, in BM, which becomes Player 1): the tip and the start of all 48 levels, a REPEAT program run in Robot Route level 9, and Pixel Parts level 12 solved: ALL DONE!, quick A/B ignored, hold bar, letting go, replay | same with `tests/sim-tour.json` (`node tools/sim-tour.js` writes both files) | Pass, no errors, screenshots checked by eye (v0.3, with the hints inside 160x120) |
 | Hardware build | `npm run build` (cloud C++ cache) | Pass |
 | Played on a real ARCADE:BIT (buttons, LEDs, sound, saving, brightness, the A-hold) | | **Not tested yet** |
 | Bahasa Malaysia wording checked by a native speaker | | **Not yet** |

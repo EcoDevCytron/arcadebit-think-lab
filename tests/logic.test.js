@@ -7,6 +7,10 @@
 // everywhere, and a solved puzzle waits for A before the stars. Version 0.3: player slots
 // (and moving a 0.2 save into Player 1), the white-button sound & screen panel (it pauses
 // a level), and the "all levels done" screen that is hard to leave by accident.
+// The real ARCADE:BIT screen shows 160x120 (measured), so nothing may be drawn at y 120 or
+// below: text, pixels, lines, boxes, circles and pictures (with their real sizes) are all
+// checked, and every screen in both languages (also after the idle time, when the home
+// screen's controls strip pops up) must show its controls hint inside the screen.
 const fs = require("fs"), path = require("path"), vm = require("vm")
 const root = process.argv[2] || "."
 const ts = require(path.resolve(process.argv[3] || "node_modules/pxt-core/built/web/typescript.js"))
@@ -18,20 +22,28 @@ let now = 0
 const problems = []       // things drawn off the screen
 let where = ""            // which screen is being drawn (for messages)
 const font8 = { charWidth: 6, charHeight: 8 }
-const inside = (x, y) => x >= 0 && x < 160 && y >= 0 && y < 128
+// the part of the screen a player can see: 160x120 (the canvas is 160x128, rows 120-127 are never shown)
+const SW = 160, SH = 120
+const inside = (x, y) => x >= 0 && x < SW && y >= 0 && y < SH
+const boxIn = (x, y, w, h) => x >= 0 && y >= 0 && x + w <= SW && y + h <= SH
 class FakeImage {
     constructor(w, h) { this.width = w; this.height = h }
+    // only drawing on the screen canvas is checked (small images are made off screen)
+    get screen() { return this.width == 160 }
     print(s, x, y, col, font) {
         const f = font || font8
-        // text must end above the help line (y 120), which only the tiny font uses
-        if (x < 0 || y < 0 || x + s.length * f.charWidth > 160 || y + f.charHeight > 121)
-            problems.push(`${where}: "${s}" at ${x},${y}`)
+        if (!boxIn(x, y, s.length * f.charWidth, f.charHeight)) problems.push(`${where}: "${s}" at ${x},${y}`)
     }
-    setPixel(x, y) { if (!inside(x, y)) problems.push(`${where}: pixel ${x},${y}`) }
-    drawLine(x1, y1, x2, y2) { if (!inside(x1, y1) || !inside(x2, y2)) problems.push(`${where}: line ${x1},${y1}-${x2},${y2}`) }
-    fillRect(x, y, w, h) { if (this.width == 160 && (x < 0 || y < 0 || x + w > 160 || y + h > 128)) problems.push(`${where}: rect ${x},${y} ${w}x${h}`) }
-    fill() { } drawRect() { } fillCircle() { } drawCircle() { }
-    drawImage() { } drawTransparentImage() { }
+    setPixel(x, y) { if (this.screen && !inside(x, y)) problems.push(`${where}: pixel ${x},${y}`) }
+    drawLine(x1, y1, x2, y2) { if (this.screen && (!inside(x1, y1) || !inside(x2, y2))) problems.push(`${where}: line ${x1},${y1}-${x2},${y2}`) }
+    fillRect(x, y, w, h) { if (this.screen && !boxIn(x, y, w, h)) problems.push(`${where}: rect ${x},${y} ${w}x${h}`) }
+    drawRect(x, y, w, h) { if (this.screen && !boxIn(x, y, w, h)) problems.push(`${where}: box ${x},${y} ${w}x${h}`) }
+    fillCircle(x, y, r) { if (this.screen && !boxIn(x - r, y - r, 2 * r + 1, 2 * r + 1)) problems.push(`${where}: circle ${x},${y} r${r}`) }
+    drawCircle(x, y, r) { this.fillCircle(x, y, r) }
+    fill() { }
+    // a picture: its real size (from img\`\`) must be inside; the canvas itself (160x128) is drawn at 0,0 every frame
+    drawImage(im, x, y) { if (this.screen && im.height < 128 && !boxIn(x, y, im.width, im.height)) problems.push(`${where}: picture ${im.width}x${im.height} at ${x},${y}`) }
+    drawTransparentImage(im, x, y) { this.drawImage(im, x, y) }
     clone() { return new FakeImage(this.width, this.height) }
     replace() { } flipX() { }
     doubled() { return new FakeImage(this.width * 2, this.height * 2) }
@@ -61,7 +73,11 @@ const ctx = {
         font8, create: (w, h) => new FakeImage(w, h),
         scaledFont: (f, s) => ({ charWidth: f.charWidth * s, charHeight: f.charHeight * s })
     },
-    img: () => new FakeImage(16, 16),
+    // img\`...\`: the real size of the picture, from its rows of pixels
+    img: strs => {
+        const rows = strs.join("").split("\n").map(r => r.trim()).filter(r => r.length)
+        return new FakeImage(rows[0].split(/\s+/).length, rows.length)
+    },
     sfx: new Proxy({}, { get: () => () => { } }),
     music: { setVolume: v => { musicVolume = v }, volume: () => musicVolume },
     screen: { setBrightness: b => { brightness = b } },
@@ -608,6 +624,106 @@ for (const lang of LANGS) {
         press("A"); press("A"); screen("games all finished " + lang); for (let k = 0; k < 4; k++) press("B")
     }
     txt.lang = 0
+}
+
+// ---------- the real screen is 160x120: every screen in both languages shows its controls inside it ----------
+{
+    // remember every controls hint drawn (ui.hint and the home screen's strip)
+    const hints = []
+    for (const fn of ["hint", "hintStrip"]) {
+        const f = ui[fn]
+        ui[fn] = (c, s, y) => { hints.push({ s, y: fn == "hint" ? y : ui.STRIP_Y + 4 }); f(c, s, y) }
+    }
+    const seen = {}
+    // draw the screen now, then again after HINT_IDLE ms without a key.
+    // want: "always" = a hint must be drawn, "idle" = only after the idle time, "" = none needed
+    const redraw = label => {
+        where = label
+        updateFn()
+        now = (Math.floor(now / 400) + 1) * 400 + 1       // the next blink: the app redraws
+        updateFn(); renderFn(new FakeImage(160, 128))
+    }
+    function look(label, want) {
+        for (const idle of [false, true]) {
+            hints.length = 0
+            if (idle) now += ctx.app.HINT_IDLE
+            redraw(label + (idle ? " idle" : ""))
+            seen[M[ctx.app.mode] + " " + txt.lang] = true
+            if (want == "always" || (want == "idle" && idle))
+                check(hints.length > 0, `${label}${idle ? " (idle)" : ""}: shows its controls hint`)
+            if (label.startsWith("home")) check((hints.length > 0) == idle, `${label}: the home strip shows only after the idle time (${idle})`)
+            for (const h of hints)
+                check(h.y >= 0 && h.y + 5 <= 120 && ui.tinyWidth(h.s) <= 156, `${label}: hint "${h.s}" at y ${h.y} is off the 160x120 screen`)
+        }
+    }
+    // press b while cond() holds (at most 20 times)
+    const until = (cond, b) => { for (let k = 0; k < 20 && cond(); k++) press(b) }
+    const home = () => { for (let k = 0; k < 12 && M[ctx.app.mode] != "home"; k++) press("B") }
+    for (const lang of LANGS) {
+        txt.lang = lang
+        // level 12 of Pixel Parts not done yet (for the ALL DONE! screen below)
+        settingsStore.tl0t2 = save.pack([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0])
+        run("save.open(0)")
+        home()
+        look("home " + lang, "idle")
+        press("down"); look("home language " + lang, "idle"); press("up")
+        press("menu"); look("panel home " + lang, ""); press("menu")
+        press("A"); at("players", "screens " + lang)
+        until(() => ctx.app.gameSelNow() != 0, "up")
+        look("players " + lang, "always")
+        press("right"); at("confirm", "screens " + lang); look("confirm " + lang, "always")
+        press("left"); look("confirm yes " + lang, "always"); press("B")
+        // an empty slot: the robot picker
+        if (save.used(2)) { press("up"); press("right"); press("left"); press("A"); at("players", "delete player 3 " + lang) }
+        until(() => ctx.app.gameSelNow() != 2, "down")
+        look("players empty " + lang, "always")
+        press("A"); at("avatar", "screens " + lang); look("avatar " + lang, "always"); press("B")
+        until(() => ctx.app.gameSelNow() != 0, "up")
+        press("A"); at("games", "screens " + lang)
+        for (let g = 0; g < 4; g++) {
+            const tag = `g${g} ${lang}`
+            const s = ctx.app.gameSelNow()
+            if ((s ^ g) & 1) press("right")
+            if ((s ^ g) & 2) press("down")
+            look("games " + tag, "always")
+            press("A"); at("levels", tag); look("levels " + tag, "always")
+            until(() => ctx.app.gameSelNow() != 0, "left")
+            press("A"); at("intro", tag); look("intro " + tag, "")
+            press("A"); at("play", tag); look("play " + tag, "always")
+            // a message (A: run an empty program / answer / pick a part / tap a pixel): the hint comes back when idle
+            press("A"); look("play message " + tag, "idle")
+            for (const b of ["right", "down", "A", "left"]) { press(b); look(`play ${b} ${tag}`, "idle") }
+            if (M[ctx.app.mode] == "play") {
+                hints.length = 0; press("menu"); check(hints.length == 0, "no level hint under the pause panel " + tag)
+                look("pause " + tag, ""); press("down"); press("down"); press("A")
+            } else {
+                // the presses solved it: A shows the stars, B goes to the levels
+                if (M[ctx.app.mode] == "solved") { look("solved " + tag, ""); press("A") }
+                if (M[ctx.app.mode] == "result") { look("result " + tag, "always"); press("B") }
+            }
+            at("levels", "back to the levels " + tag)
+            press("B"); at("games", tag)
+        }
+        // Pixel Parts level 1 solved: the solved ribbon, then the stars
+        if ((ctx.app.gameSelNow() ^ 2) & 1) press("right")
+        if ((ctx.app.gameSelNow() ^ 2) & 2) press("down")
+        press("A"); until(() => ctx.app.gameSelNow() != 0, "left")
+        press("A"); press("A"); at("play", "parts L1 " + lang)
+        for (const a of parts.LEVELS[0].answer) { until(() => ctx.app.puzzle && ctx.app.puzzle.sel != a, "right"); press("A") }
+        for (let k = 0; k < 6; k++) screen("solving " + lang)
+        at("solved", "parts L1 " + lang); look("solved " + lang, "")
+        press("A"); at("result", "parts L1 " + lang)
+        for (let k = 0; k < 3; k++) { look("result " + lang + " " + k, "always"); press("down") }
+        home()
+        // ALL DONE!: grey while waiting, then the hint
+        playLastParts("screens done " + lang)
+        press("A"); at("done", "screens " + lang)
+        look("done " + lang, "idle")
+        press("down"); press("down"); look("done play again " + lang, "always")
+        home()
+    }
+    txt.lang = 0
+    for (const lang of LANGS) for (const m of M) check(seen[m + " " + lang], `the screen check visited ${m} in language ${lang}`)
 }
 
 // ---------- report ----------

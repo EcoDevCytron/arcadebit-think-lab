@@ -13,7 +13,10 @@
 //  pauses it and has Continue, Restart and Quit level.
 //  Drawing: one persistent 160x128 canvas, redrawn only when
 //  something changed (and on every blink). The real screen is
-//  160x120, so every hint a player needs is drawn above y 120.
+//  160x120, so nothing is drawn at y 120 or below: screens with
+//  free bottom rows show their controls hint there, the home
+//  screen (full) shows it as a strip after HINT_IDLE ms without
+//  a key, and a level shows it in the message line.
 // ============================================================
 
 namespace app {
@@ -33,6 +36,9 @@ namespace app {
     export const DONE_WAIT = 1500
     /** hold A this long (ms) to play the last level again */
     export const HOLD_MS = 1000
+    /** after this long without a key (ms) the home screen's controls strip pops up, and in a
+     *  level the controls take the place of the message */
+    export const HINT_IDLE = 6000
 
     export const VERSION = "0.3"
 
@@ -52,6 +58,7 @@ namespace app {
     let newSlot = 0            // the slot a new player is being made in
     let confirmSel = 0         // 0 = No, 1 = Yes
     let holdFrom = -1          // DONE screen: when A went down on "Play again"
+    let lastKeyAt = 0          // when a button was last pressed (for the controls hint)
     let allDone = false        // DONE screen: every level of every game is finished
     /** the sound & screen panel (white button) is open */
     export let panel = false
@@ -114,6 +121,7 @@ namespace app {
     // ---------- buttons ----------
     function onButton(b: number) {
         dirty = true
+        lastKeyAt = game.runtime()
         if (panel) { panelKey(b); return }
         if (mode == M_HOME) {
             if (b == pz.BTN_UP || b == pz.BTN_DOWN) { sel = 1 - sel; sfx.move() }
@@ -237,6 +245,7 @@ namespace app {
 
     function onMenu() {
         dirty = true
+        lastKeyAt = game.runtime()
         if (panel) closePanel()
         else {
             panel = true
@@ -273,6 +282,11 @@ namespace app {
             else if (panelSel == 3) { panel = false; save.saveOptions(); sfx.select(); startLevel() }
             else if (panelSel == 4) { panel = false; save.saveOptions(); sfx.back(); sel = level; setMode(M_LEVELS) }
         }
+    }
+
+    /** no button pressed for HINT_IDLE ms (and the panel is closed) */
+    export function idle(): boolean {
+        return !panel && game.runtime() - lastKeyAt >= HINT_IDLE
     }
 
     /** the result menu has "next level" unless this was the last one */
@@ -354,7 +368,8 @@ namespace app {
         ui.tinyCenter(c, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 108, art.LIGHT)
         ui.tinyCenter(c, "All rights reserved.", 114, art.LIGHT)
         ui.tiny(c, "V" + VERSION, 141, 114, art.GREY)
-        ui.help(c, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
+        // the screen is full: the controls pop up over the copyright lines when nobody presses a key
+        if (idle()) ui.hintStrip(c, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
     }
 
     function drawPlayers(c: Image) {
@@ -387,8 +402,7 @@ namespace app {
         const hint = save.used(sel)
             ? txt.T("A: PLAY   B: BACK   RIGHT: DELETE", "A: MAIN   B: KEMBALI   KANAN: PADAM")
             : txt.T("A: NEW PLAYER   B: BACK", "A: PEMAIN BARU   B: KEMBALI")
-        ui.tinyCenter(c, hint, 109, art.LIGHT)
-        ui.help(c, hint)
+        ui.hint(c, hint, 109)
     }
 
     function drawAvatar(c: Image) {
@@ -401,9 +415,7 @@ namespace app {
             c.drawTransparentImage(art.bot(art.AVATARS[i]).doubled(), x + 1, y + 1)
         }
         ui.center(c, txt.T("This is you!", "Ini kamu!"), 97, art.WHITE)
-        const hint = txt.T("D-PAD: CHOOSE   A: OK   B: BACK", "D-PAD: PILIH   A: OK   B: KEMBALI")
-        ui.tinyCenter(c, hint, 109, art.LIGHT)
-        ui.help(c, hint)
+        ui.hint(c, txt.T("D-PAD: CHOOSE   A: OK   B: BACK", "D-PAD: PILIH   A: OK   B: KEMBALI"), 109)
     }
 
     function drawConfirm(c: Image) {
@@ -417,9 +429,7 @@ namespace app {
         else ui.frame(c, 86, 76, 50, 20, art.WHITE)
         ui.centerAt(c, txt.T("No", "Tidak"), 49, 82, art.WHITE)
         ui.centerAt(c, txt.T("Yes", "Ya"), 111, 82, art.WHITE)
-        const hint = txt.T("LEFT/RIGHT: CHOOSE   A: OK", "KIRI/KANAN: PILIH   A: OK")
-        ui.tinyCenter(c, hint, 109, art.LIGHT)
-        ui.help(c, hint)
+        ui.hint(c, txt.T("LEFT/RIGHT: CHOOSE   A: OK", "KIRI/KANAN: PILIH   A: OK"), 109)
     }
 
     function starCount(c: Image, n: number, of: number, right: number, y: number, col: number) {
@@ -434,18 +444,18 @@ namespace app {
         starCount(c, save.grandTotal(), save.NGAMES * save.NLEVELS * 3, 157, 2, art.YELLOW)
         for (let g = 0; g < save.NGAMES; g++) {
             const x = 4 + (g % 2) * 78
-            const y = 16 + Math.idiv(g, 2) * 52
+            const y = 14 + Math.idiv(g, 2) * 49
             const col = art.GAME_COLOURS[g]
-            ui.panel(c, x, y, 74, 48, art.PANEL)
+            ui.panel(c, x, y, 74, 46, art.PANEL)
             c.fillRect(x, y, 74, 12, col)
             ui.centerAt(c, info.name(g), x + 37, y + 2, art.WHITE)
             gameIcon(c, g, x + 5, y + 15)
             starCount(c, save.total(save.stars[g]), save.NLEVELS * 3, x + 71, y + 20, art.WHITE)
             if (save.finished(save.stars[g])) c.drawTransparentImage(art.CUP_SMALL, x + 61, y + 30)
             ui.tinyCenterAt(c, info.skill(g), x + 37, y + 40, col)
-            if (g == sel) ui.frame(c, x - 2, y - 2, 78, 52, ui.blinkOn() ? art.YELLOW : art.WHITE)
+            if (g == sel) ui.frame(c, x - 2, y - 2, 78, 50, ui.blinkOn() ? art.YELLOW : art.WHITE)
         }
-        ui.help(c, txt.T("D-PAD: CHOOSE   A: OK   B: BACK", "D-PAD: PILIH   A: OK   B: KEMBALI"))
+        ui.hint(c, txt.T("D-PAD: CHOOSE   A: OK   B: BACK", "D-PAD: PILIH   A: OK   B: KEMBALI"), ui.HINT_Y)
     }
 
     /** a 22x22 picture for each game */
@@ -483,7 +493,7 @@ namespace app {
         starCount(c, save.total(st), save.NLEVELS * 3, 157, 2, art.WHITE)
         for (let i = 0; i < save.NLEVELS; i++) {
             const x = 6 + (i % LV_COLS) * 38
-            const y = 16 + Math.idiv(i, LV_COLS) * 24
+            const y = 15 + Math.idiv(i, LV_COLS) * 23
             const open = save.unlocked(st, i)
             ui.panel(c, x, y, 34, 21, open ? art.PANEL : art.BLACK)
             const s = "" + (i + 1)
@@ -492,9 +502,9 @@ namespace app {
             else c.drawTransparentImage(art.LOCK, x + 14, y + 12)
             if (i == sel) ui.frame(c, x - 2, y - 2, 38, 25, ui.blinkOn() ? art.YELLOW : art.WHITE)
         }
-        ui.tinyCenter(c, info.skill(gameSel), 90, art.GAME_COLOURS[gameSel])
-        ui.paraCenter(c, info.about(gameSel), 99, 26, art.LIGHT, 9)
-        ui.help(c, txt.T("D-PAD: LEVEL   A: PLAY   B: BACK", "D-PAD: TAHAP   A: MAIN   B: KEMBALI"))
+        ui.tinyCenter(c, info.skill(gameSel), 86, art.GAME_COLOURS[gameSel])
+        ui.paraCenter(c, info.about(gameSel), 93, 26, art.LIGHT, 9)
+        ui.hint(c, txt.T("D-PAD: LEVEL   A: PLAY   B: BACK", "D-PAD: TAHAP   A: MAIN   B: KEMBALI"), ui.HINT_Y)
     }
 
     function levelTitle(): string {
@@ -507,22 +517,33 @@ namespace app {
         ui.tinyCenter(c, info.skill(gameSel), 40, art.GAME_COLOURS[gameSel])
         ui.panel(c, 4, 49, 152, 56, art.PANEL)
         ui.paraCenter(c, info.tip(gameSel, level), 53, 25, art.WHITE, 10)
-        ui.center(c, txt.T("A: START", "A: MULA"), 109, ui.blinkOn() ? art.YELLOW : art.WHITE)
-        ui.help(c, txt.T("A: START   B: BACK", "A: MULA   B: KEMBALI"))
+        // "A: START" blinks, "B: BACK" sits quietly after it, the pair centred
+        const go = txt.T("A: START", "A: MULA")
+        const back = txt.T("B: BACK", "B: KEMBALI")
+        const x = 80 - (go.length + 3 + back.length) * 3
+        ui.print(c, go, x, 109, ui.blinkOn() ? art.YELLOW : art.WHITE)
+        ui.print(c, back, x + (go.length + 3) * 6, 109, art.LIGHT)
     }
 
     function drawPlay(c: Image) {
         ui.header(c, info.name(gameSel), levelTitle(), art.GAME_COLOURS[gameSel])
+        // the controls sit in the message line: always when there is no message, and in place
+        // of the message when no button has been pressed for a while
+        puzzle.hideMsg = puzzle.msg.length > 0 && idle()
         puzzle.draw(c)
         puzzle.dirty = false
-        ui.help(c, puzzle.help() + txt.T("  MENU:PAUSE", "  MENU:REHAT"))
+        // (not under the pause panel, which has its own hint)
+        if (!panel && (puzzle.msg.length == 0 || puzzle.hideMsg)) {
+            const h = puzzle.help()
+            // long hints (Bahasa Malaysia) get one space before MENU so they stay inside 156 px
+            ui.hint(c, h + (ui.tinyWidth(h) > 108 ? " " : "  ") + txt.T("MENU:PAUSE", "MENU:REHAT"), ui.HINT_Y)
+        }
     }
 
     /** the finished puzzle stays; a ribbon says how to go on */
     function drawSolved(c: Image) {
         c.fillRect(0, 106, 160, 14, art.GREEN)
         ui.center(c, txt.T("Solved! Press A", "Selesai! Tekan A"), 109, ui.blinkOn() ? art.WHITE : art.BLACK)
-        ui.help(c, txt.T("A: SEE YOUR STARS", "A: LIHAT BINTANG"))
     }
 
     /** sound & screen (and, during a level, pause) panel over the screen */
@@ -569,8 +590,8 @@ namespace app {
         if (n == 3) items.push(txt.T("Next level", "Tahap seterusnya"))
         items.push(txt.T("Play again", "Main semula"))
         items.push(txt.T("Choose a level", "Pilih tahap"))
-        for (let i = 0; i < items.length; i++) menuItem(c, items[i], 80 + i * 13, i == sel)
-        ui.help(c, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
+        for (let i = 0; i < items.length; i++) menuItem(c, items[i], 77 + i * 12, i == sel)
+        ui.hint(c, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"), ui.HINT_Y)
     }
 
     /** after the last level of a game: a celebration, then a safe menu */
@@ -615,7 +636,6 @@ namespace app {
         if (!wait) hint = sel == 2
             ? txt.T("HOLD A TO PLAY LEVEL 12 AGAIN", "TAHAN A UNTUK MAIN TAHAP 12 LAGI")
             : txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK")
-        if (hint.length > 0) ui.tinyCenter(c, hint, 109, art.LIGHT)
-        ui.help(c, hint)
+        if (hint.length > 0) ui.hint(c, hint, 109)
     }
 }
