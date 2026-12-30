@@ -1,7 +1,7 @@
 // ============================================================
 //  The words about each game: its name, the computational
 //  thinking skill it trains, a one-line explanation and a tip
-//  for every level (12 per game). English and Bahasa Melayu side by side.
+//  for every level (12 per game). English and Bahasa Malaysia side by side.
 //  The tests check every line fits on the screen.
 // ============================================================
 

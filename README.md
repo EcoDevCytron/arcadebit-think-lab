@@ -4,7 +4,24 @@ Four puzzle games for the **Cytron ARCADE:BIT** (MakeCode Arcade). Each game tra
 computational thinking: **algorithms, patterns, decomposition and debugging**. Each game has 12 levels that
 start very easy and get harder slowly, so there are 48 puzzles. Every level opens with a short tip. When a
 puzzle is solved it stays on the screen until A is pressed, so players can look at their answer; then the
-stars (1 to 3) are shown and the next level opens. Text is in English and Bahasa Melayu.
+stars (1 to 3) are shown and the next level opens. Text is in English and Bahasa Malaysia.
+
+**Changes in version 0.3 (from feedback):**
+* **Players**, like BIT:QUEST: 3 player slots, each with its own robot colour and its own stars. Play →
+  "Who is playing?" → pick a slot, or "+ New player" and pick a robot colour. RIGHT on a player deletes it
+  (it asks first, and "No" is chosen first). A version 0.2 save is moved into Player 1 the first time 0.3
+  starts, so no stars are lost.
+* **White (MENU) button: Sound & screen.** On every screen a tap opens a panel with **Volume** (0-10) and
+  **Brightness** (1-10): UP/DOWN chooses, LEFT/RIGHT changes, B or MENU closes. They are kept for the
+  console (not per player). During a level the panel also pauses it and has Continue, Restart level and
+  Quit level (it replaces the old pause menu; MakeCode's own system menu never opens).
+* **Finishing a game.** Level 12 is the last level of each game. Solving it opens an **ALL DONE!** screen
+  (cups, confetti, "You finished all 12 levels of ...", the stars of that game, the cup on the LEDs); when
+  all 48 puzzles have a star it says **CHAMPION!**. To stop an accidental replay: the screen ignores every
+  button for 1.5 s (the choices are grey until then), the first choice is "Choose a puzzle", "Play again"
+  is last and needs **A held for 1 second** (a green bar fills; letting go cancels), and B goes to the
+  levels screen, never into the level. Finished games show a small cup on their card.
+* Version 0.3 on the home screen; the language item says "Bahasa Malaysia".
 
 **Changes in version 0.2 (from teachers' feedback):**
 * Lamp Logic was too hard for young children. It is kept for vol 2 in [`vol2/`](vol2/) and replaced by
@@ -22,18 +39,24 @@ stars (1 to 3) are shown and the next level opens. Text is in English and Bahasa
 * The logic tests and the simulator runs pass (see Tests).
 * It has **not been played on a real ARCADE:BIT yet**.
 
-| Home | Bahasa Melayu | Choose a puzzle | Levels |
+| Home | Who is playing? | Pick your robot | Players with stars |
 |---|---|---|---|
-| ![](docs/screenshots/01_home.png) | ![](docs/screenshots/02_home_bm.png) | ![](docs/screenshots/03_games.png) | ![](docs/screenshots/04_levels.png) |
+| ![](docs/screenshots/01_home.png) | ![](docs/screenshots/17_players_new.png) | ![](docs/screenshots/18_avatar.png) | ![](docs/screenshots/19_players.png) |
+| **White button: Sound & screen** | **ALL DONE! (BM, buttons wait 1.5 s)** | **ALL DONE! (BM, ready)** | **Play again: hold A (BM)** |
+| ![](docs/screenshots/20_panel.png) | ![](docs/screenshots/21_done_wait.png) | ![](docs/screenshots/22_done.png) | ![](docs/screenshots/23_done_hold.png) |
+| **Bahasa Malaysia** | **Choose a puzzle** | **Levels** | **Pause (white button in a level, BM)** |
+| ![](docs/screenshots/02_home_bm.png) | ![](docs/screenshots/03_games.png) | ![](docs/screenshots/04_levels.png) | ![](docs/screenshots/16_pause.png) |
 | **Level tip** | **Robot Route** | **Solved: waits for A** | **Stars** |
 | ![](docs/screenshots/05_intro.png) | ![](docs/screenshots/06_robot.png) | ![](docs/screenshots/07_robot_solved.png) | ![](docs/screenshots/08_result.png) |
 | **Robot Route: REPEAT (BM)** | **What's Next?** | **What's Next?: pixels (BM)** | **Pixel Parts** |
 | ![](docs/screenshots/09_robot_repeat.png) | ![](docs/screenshots/10_pattern.png) | ![](docs/screenshots/11_pattern_pixels.png) | ![](docs/screenshots/12_parts.png) |
-| **Pixel Parts: castle (BM)** | **Bug Hunt** | **Bug Hunt: colour (BM)** | **Pause (MENU)** |
-| ![](docs/screenshots/13_parts_castle.png) | ![](docs/screenshots/14_bugs.png) | ![](docs/screenshots/15_bugs_colour.png) | ![](docs/screenshots/16_pause.png) |
+| **Pixel Parts: castle (BM)** | **Bug Hunt** | **Bug Hunt: colour (BM)** | |
+| ![](docs/screenshots/13_parts_castle.png) | ![](docs/screenshots/14_bugs.png) | ![](docs/screenshots/15_bugs_colour.png) | |
 
-The screenshots come from the simulator. Its screen is 160x120, so they don't show the controls help line,
-which the ARCADE:BIT draws in its bottom 8 px.
+The screenshots come from the simulator (160x120). The real ARCADE:BIT screen is also 160x120 (measured),
+so the controls help line that the older screens draw at y 120-127 is **not seen on the console either**.
+The screens added in 0.3 (players, robot picker, delete, Sound & screen panel, ALL DONE!) draw their
+hints above y 120. Moving the older screens' help lines up is still to do.
 
 ## The four games
 
@@ -46,13 +69,19 @@ which the ARCADE:BIT draws in its bottom 8 px.
 
 ## Playing
 
-* **Home:** Play, or switch the language (English / Bahasa Melayu). The language and the stars are saved.
-* **Choose a puzzle:** 4 cards, each with its stars out of 36.
+* **Home:** Play, or switch the language (English / Bahasa Malaysia). The language is saved.
+* **Who is playing?:** 3 player slots with their robot, stars out of 144 and one bar per game. A plays,
+  "+ New player" picks a robot colour first, B goes home, RIGHT deletes the player (after a Yes/No question).
+* **Choose a puzzle:** the player's name, then 4 cards, each with its stars out of 36 (and a cup when all
+  12 levels are done). B goes back to the players.
 * **Levels:** finishing a level (1-3 stars) opens the next one, and the best result is kept.
 * **Controls:**
   * Each game shows its own controls on the bottom line.
-  * **MENU** pauses a level: Resume, Restart, or Quit level.
+  * The **white MENU button** opens Sound & screen anywhere (Volume, Brightness). In a level it pauses the
+    level and also has Continue (chosen first), Restart level and Quit level.
 * **Solved:** the puzzle stays on the screen with a green "Solved! Press A" ribbon. A shows the stars.
+* **Level 12 solved:** the ALL DONE! (or CHAMPION!) screen. Buttons wait 1.5 s; then "Choose a puzzle",
+  "Choose a level", or hold A for 1 s on "Play again".
 * **Robot Route:**
   * LEFT/RIGHT moves between the slots (and, in levels 9-12, the REPEAT box after them).
   * UP/DOWN changes the command, or the number of times on the REPEAT box.
@@ -64,7 +93,7 @@ which the ARCADE:BIT draws in its bottom 8 px.
 
 | File | What it does |
 |---|---|
-| `main.ts`, `app.ts` | Start-up; the screens (home, games, levels, tip, play, pause, result) and buttons |
+| `main.ts`, `app.ts` | Start-up; the screens (home, players, robot picker, delete, games, levels, tip, play, result, all done), the Sound & screen panel and buttons |
 | `puzzle.ts` | The `Puzzle` base class that every game extends, button codes, stars |
 | `robot.ts`, `g_robot.ts` | Robot Route: levels and the program runner / the game screen |
 | `pattern.ts`, `g_pattern.ts` | What's Next?: question maker (10 pattern rules) / the game screen |
@@ -72,9 +101,9 @@ which the ARCADE:BIT draws in its bottom 8 px.
 | `bugs.ts`, `g_bugs.ts` | Bug Hunt: the 12 pictures and the bug maker / the game screen |
 | `vol2/` | Lamp Logic, kept for THINK:LAB vol 2 (not built) |
 | `info.ts` | Game names, skills, descriptions and the 48 level tips (English and BM) |
-| `save.ts` | Stars (2 bits per level) and language in the ARCADE:BIT settings |
+| `save.ts` | 3 player slots (robot colour, stars 2 bits per level), language, volume and brightness in the ARCADE:BIT settings; moves a 0.2 save into Player 1 |
 | `ui.ts`, `txt.ts` | Drawing helpers, the 3x5 font for the help line / text in two languages, word wrap |
-| `art.ts`, `logo.ts`, `sfx.ts`, `leds.ts` | Colours and icons, the Cytron Education logo, sounds, the 5x5 LEDs |
+| `art.ts`, `logo.ts`, `sfx.ts`, `leds.ts` | Colours, icons, the players' robot and the cups, the Cytron Education logo, sounds, the 5x5 LEDs |
 | `assets/cytron-education-logo.png` | Logo source; `tools/make_logo.py` turns it into `logo.ts` |
 | `hw/arcadebit/` | The ARCADE:BIT hardware package (unchanged, checksum-checked) |
 | `tests/` | Logic tests, simulator steps, the tour hook |
@@ -85,7 +114,7 @@ which the ARCADE:BIT draws in its bottom 8 px.
 
 * MakeCode Arcade TypeScript (Static TypeScript), with the `hw/arcadebit` package left unchanged.
 * Drawing uses one persistent 160x128 canvas, redrawn only when something changes.
-* Every sentence is `txt.T("English", "Bahasa Melayu")`, so both languages stay side by side.
+* Every sentence is `txt.T("English", "Bahasa Malaysia")`, so both languages stay side by side.
 * Build: `npm run build`. It needs `node_modules` linked to the MakeCode toolchain; see the GameDev skill's `toolchain.md`.
 * GitHub Actions builds and tests every push (`.github/workflows/build.yml`, self-contained with `tools/ci`).
 * All puzzles, artwork, icons and sounds were made for THINK:LAB. The games use general puzzle ideas (programming a
@@ -104,12 +133,15 @@ which the ARCADE:BIT draws in its bottom 8 px.
 | Every screen in English **and** BM: nothing is drawn off screen and every text fits | same | Pass |
 | Random button mashing on all 48 levels in both languages: no crash, 1-3 stars | same | Pass |
 | A perfect player gets 3 stars on all 48 levels; one pattern mistake or one wrong Bug Hunt tap gives 2 stars | same | Pass |
-| A solved puzzle stays on screen (other buttons and MENU do nothing), the stars are saved already, and A shows them | same | Pass (84,564 checks in total) |
-| Simulator, fresh save: menus, then level 1 of each game, with the solved screen and the stars | the skill's `simbuild.sh` + `simrun.js` with `tests/sim-steps.json` | Pass, no errors, screenshots checked by eye |
-| Simulator tour (`tests/tour-hooks.ts` opens every level, in BM): the tip and the start of all 48 levels, plus a REPEAT program run in Robot Route level 9 | same with `tests/sim-tour.json` (`node tools/sim-tour.js` writes both files) | Pass, no errors, screenshots checked by eye |
+| A solved puzzle stays on screen (other buttons do nothing; MENU only opens the panel), the stars are saved already, and A shows them | same | Pass |
+| Players: a new player picks a robot (B backs out without making one), 3 slots, separate stars, RIGHT asks before deleting ("No" and B keep the player, "Yes" removes its keys), RIGHT on an empty slot does nothing; a 0.2 save becomes Player 1 (old keys removed, language kept, loading twice changes nothing, a second old save goes to the next free slot); at most 18 settings entries | same | Pass |
+| White-button panel: opens on any screen, volume 0-10 and brightness 1-10 stop at their ends and reach `music.setVolume` / `screen.setBrightness`, nothing is written until it closes, B/MENU close it; in a level the level does not run while it is open, Continue (chosen first), Restart and Quit level work | same | Pass |
+| ALL DONE! after level 12 (both languages): buttons mashed in the first 1.5 s do nothing, the first choice is "Choose a puzzle", a tap of A on "Play again" does nothing, A held 0.5 s and let go does nothing, A held 1 s plays level 12 again, B goes to the levels; CHAMPION! when all 48 have a star | same | Pass (84,750 checks in total) |
+| Simulator, fresh save: menus, a new player and robot, then level 1 of each game, with the solved screen and the stars; the players screen and the white-button panel | the skill's `simbuild.sh` + `simrun.js` with `tests/sim-steps.json` | Pass, no errors, screenshots checked by eye (v0.3) |
+| Simulator tour (`tests/tour-hooks.ts` writes a 0.2 save with every level open, in BM, which becomes Player 1): the tip and the start of all 48 levels, a REPEAT program run in Robot Route level 9, and Pixel Parts level 12 solved: ALL DONE!, quick A/B ignored, hold bar, letting go, replay | same with `tests/sim-tour.json` (`node tools/sim-tour.js` writes both files) | Pass, no errors, screenshots checked by eye (v0.3) |
 | Hardware build | `npm run build` (cloud C++ cache) | Pass |
-| Played on a real ARCADE:BIT (buttons, LEDs, sound, saving) | | **Not tested yet** |
-| Bahasa Melayu wording checked by a native speaker | | **Not yet** |
+| Played on a real ARCADE:BIT (buttons, LEDs, sound, saving, brightness, the A-hold) | | **Not tested yet** |
+| Bahasa Malaysia wording checked by a native speaker | | **Not yet** |
 
 ## Trademarks
 

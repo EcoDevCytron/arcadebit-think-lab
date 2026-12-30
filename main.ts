@@ -1,7 +1,7 @@
 // ============================================================
 //  THINK:LAB - computational thinking puzzles for the Cytron
 //  ARCADE:BIT: algorithms, patterns, decomposition and logic.
-//  English / Bahasa Melayu.
+//  English / Bahasa Malaysia.
 //  (c) 2026 Cytron Technologies Sdn Bhd. All rights reserved.
 // ============================================================
 

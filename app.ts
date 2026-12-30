@@ -1,12 +1,19 @@
 // ============================================================
 //  Screens and flow:
-//  HOME -> GAMES (4 puzzles) -> LEVELS (12 each) -> INTRO (tip)
+//  HOME -> PLAYERS (3 slots) -> [AVATAR for a new player]
+//  -> GAMES (4 puzzles) -> LEVELS (12 each) -> INTRO (tip)
 //  -> PLAY -> SOLVED (the finished puzzle stays on screen until
 //  A, so players can look at their answer) -> RESULT (stars)
-//  -> next level
-//  MENU pauses a level (resume, restart, quit).
+//  -> next level. After level 12 of a game: DONE (all levels
+//  finished), which ignores buttons for a moment, starts on
+//  "Choose a puzzle" and needs A held to play level 12 again.
+//  PLAYERS: RIGHT deletes a player (CONFIRM, "No" first).
+//  The white MENU button opens the sound & screen panel
+//  (volume, brightness) on every screen; during a level it also
+//  pauses it and has Continue, Restart and Quit level.
 //  Drawing: one persistent 160x128 canvas, redrawn only when
-//  something changed (and on every blink).
+//  something changed (and on every blink). The real screen is
+//  160x120, so every hint a player needs is drawn above y 120.
 // ============================================================
 
 namespace app {
@@ -16,23 +23,39 @@ namespace app {
     const M_INTRO = 3
     const M_PLAY = 4
     const M_RESULT = 5
-    const M_PAUSE = 6
+    const M_PLAYERS = 6
     const M_SOLVED = 7
+    const M_AVATAR = 8
+    const M_CONFIRM = 9
+    const M_DONE = 10
 
-    export const VERSION = "0.2"
+    /** the "all levels done" screen ignores the buttons this long (ms) */
+    export const DONE_WAIT = 1500
+    /** hold A this long (ms) to play the last level again */
+    export const HOLD_MS = 1000
+
+    export const VERSION = "0.3"
 
     let mode = M_HOME
+    let modeAt = 0             // when this screen opened
     let canvas: Image = null
     let dirty = true
     let blinkPhase = 0
+    let fxPhase = 0            // confetti on the DONE screen
     let sel = 0                // selection on the current menu screen
     let gameSel = 0            // which puzzle game
     let level = 0
     let puzzle: Puzzle = null
     let resultStars = 0
     let resultBest = false
-    let pauseSel = 0
     let ledShown = ""
+    let newSlot = 0            // the slot a new player is being made in
+    let confirmSel = 0         // 0 = No, 1 = Yes
+    let holdFrom = -1          // DONE screen: when A went down on "Play again"
+    let allDone = false        // DONE screen: every level of every game is finished
+    /** the sound & screen panel (white button) is open */
+    export let panel = false
+    let panelSel = 0
     const LV_COLS = 4          // the levels screen: 4 columns, 3 rows
 
     // ============================================================
@@ -51,14 +74,18 @@ namespace app {
         route(controller.down, pz.BTN_DOWN)
         route(controller.left, pz.BTN_LEFT)
         route(controller.right, pz.BTN_RIGHT)
+        // this handler replaces MakeCode's own system menu on the white button
         controller.menu.onEvent(ControllerButtonEvent.Pressed, onMenu)
         setMode(M_HOME)
     }
 
     function setMode(m: number) {
         mode = m
+        modeAt = game.runtime()
+        holdFrom = -1
         dirty = true
-        if (m == M_HOME || m == M_GAMES || m == M_LEVELS || m == M_INTRO) showLed(art.LED_THINK)
+        if (m == M_HOME || m == M_PLAYERS || m == M_AVATAR || m == M_CONFIRM || m == M_GAMES || m == M_LEVELS || m == M_INTRO)
+            showLed(art.LED_THINK)
     }
 
     function showLed(p: string) {
@@ -79,18 +106,65 @@ namespace app {
         setMode(M_PLAY)
     }
 
+    /** the DONE screen is still ignoring the buttons */
+    export function doneWaiting(): boolean {
+        return mode == M_DONE && game.runtime() - modeAt < DONE_WAIT
+    }
+
     // ---------- buttons ----------
     function onButton(b: number) {
         dirty = true
+        if (panel) { panelKey(b); return }
         if (mode == M_HOME) {
             if (b == pz.BTN_UP || b == pz.BTN_DOWN) { sel = 1 - sel; sfx.move() }
             else if (b == pz.BTN_A) {
-                if (sel == 0) { sel = gameSel; sfx.select(); setMode(M_GAMES) }
+                if (sel == 0) { sel = save.slot; sfx.select(); setMode(M_PLAYERS) }
                 else {
                     txt.lang = 1 - txt.lang
                     save.saveLang()
                     sfx.select()
                 }
+            }
+        } else if (mode == M_PLAYERS) {
+            const N = save.NSLOTS
+            if (b == pz.BTN_UP) { sel = (sel + N - 1) % N; sfx.move() }
+            else if (b == pz.BTN_DOWN) { sel = (sel + 1) % N; sfx.move() }
+            else if (b == pz.BTN_B) { sel = 0; sfx.back(); setMode(M_HOME) }
+            else if (b == pz.BTN_RIGHT && save.used(sel)) { confirmSel = 0; sfx.select(); setMode(M_CONFIRM) }
+            else if (b == pz.BTN_A) {
+                sfx.select()
+                if (save.used(sel)) {
+                    save.open(sel)
+                    sel = gameSel
+                    setMode(M_GAMES)
+                } else {
+                    newSlot = sel
+                    sel = 0
+                    setMode(M_AVATAR)
+                }
+            }
+        } else if (mode == M_AVATAR) {
+            const n = art.AVATARS.length
+            if (b == pz.BTN_LEFT) { sel = (sel + n - 1) % n; sfx.move() }
+            else if (b == pz.BTN_RIGHT) { sel = (sel + 1) % n; sfx.move() }
+            else if (b == pz.BTN_UP || b == pz.BTN_DOWN) { sel = (sel + 3) % n; sfx.move() }
+            else if (b == pz.BTN_B) { sel = newSlot; sfx.back(); setMode(M_PLAYERS) }
+            else if (b == pz.BTN_A) {
+                save.create(newSlot, sel)
+                sfx.fanfare()
+                gameSel = 0
+                sel = 0
+                setMode(M_GAMES)
+            }
+        } else if (mode == M_CONFIRM) {
+            if (b == pz.BTN_LEFT || b == pz.BTN_RIGHT || b == pz.BTN_UP || b == pz.BTN_DOWN) { confirmSel = 1 - confirmSel; sfx.move() }
+            else if (b == pz.BTN_B) { sfx.back(); setMode(M_PLAYERS) }
+            else if (b == pz.BTN_A) {
+                if (confirmSel == 1) {
+                    save.erase(sel)
+                    sfx.bad()
+                } else sfx.back()
+                setMode(M_PLAYERS)
             }
         } else if (mode == M_GAMES) {
             if (b == pz.BTN_LEFT || b == pz.BTN_RIGHT) { sel = sel ^ 1; sfx.move() }
@@ -100,7 +174,7 @@ namespace app {
                 sel = save.nextLevel(save.stars[gameSel])
                 sfx.select()
                 setMode(M_LEVELS)
-            } else if (b == pz.BTN_B) { sel = 0; sfx.back(); setMode(M_HOME) }
+            } else if (b == pz.BTN_B) { sel = save.slot; sfx.back(); setMode(M_PLAYERS) }
         } else if (mode == M_LEVELS) {
             const N = save.NLEVELS
             if (b == pz.BTN_LEFT) { sel = (sel + N - 1) % N; sfx.move() }
@@ -122,10 +196,18 @@ namespace app {
         } else if (mode == M_SOLVED) {
             if (b == pz.BTN_A) {
                 sel = 0
-                showLed(resultStars == 3 ? art.LED_STAR : art.LED_SMILE)
-                if (resultStars == 3) sfx.fanfare()
-                else sfx.select()
-                setMode(M_RESULT)
+                if (level == save.NLEVELS - 1) {
+                    // the last level of this game: the "all done" screen
+                    allDone = save.allFinished()
+                    showLed(art.LED_CUP)
+                    sfx.fanfare()
+                    setMode(M_DONE)
+                } else {
+                    showLed(resultStars == 3 ? art.LED_STAR : art.LED_SMILE)
+                    if (resultStars == 3) sfx.fanfare()
+                    else sfx.select()
+                    setMode(M_RESULT)
+                }
             }
         } else if (mode == M_RESULT) {
             const n = resultItems()
@@ -138,23 +220,59 @@ namespace app {
                 else if (item == 1) startLevel()
                 else { sel = level; setMode(M_LEVELS) }
             } else if (b == pz.BTN_B) { sel = level; sfx.back(); setMode(M_LEVELS) }
-        } else if (mode == M_PAUSE) {
-            if (b == pz.BTN_UP) { pauseSel = (pauseSel + 2) % 3; sfx.move() }
-            else if (b == pz.BTN_DOWN) { pauseSel = (pauseSel + 1) % 3; sfx.move() }
-            else if (b == pz.BTN_B) { sfx.back(); mode = M_PLAY }
+        } else if (mode == M_DONE) {
+            // nothing happens until the screen has been up for DONE_WAIT
+            if (doneWaiting()) return
+            holdFrom = -1
+            if (b == pz.BTN_UP) { sel = (sel + 2) % 3; sfx.move() }
+            else if (b == pz.BTN_DOWN) { sel = (sel + 1) % 3; sfx.move() }
+            else if (b == pz.BTN_B) { sel = level; sfx.back(); setMode(M_LEVELS) }
             else if (b == pz.BTN_A) {
-                sfx.select()
-                if (pauseSel == 0) mode = M_PLAY
-                else if (pauseSel == 1) startLevel()
-                else { sel = level; setMode(M_LEVELS) }
+                if (sel == 0) { sel = gameSel; sfx.select(); setMode(M_GAMES) }
+                else if (sel == 1) { sel = level; sfx.select(); setMode(M_LEVELS) }
+                else { holdFrom = game.runtime(); sfx.tick() }     // "Play again": keep holding A
             }
         }
     }
 
     function onMenu() {
         dirty = true
-        if (mode == M_PLAY) { pauseSel = 0; sfx.back(); mode = M_PAUSE }
-        else if (mode == M_PAUSE) { mode = M_PLAY }
+        if (panel) closePanel()
+        else {
+            panel = true
+            holdFrom = -1
+            // during a level, A straight away means "Continue"
+            panelSel = mode == M_PLAY ? 2 : 0
+            sfx.select()
+        }
+    }
+
+    // ---------- the sound & screen panel ----------
+    function panelRows(): number { return mode == M_PLAY ? 5 : 2 }
+
+    function closePanel() {
+        panel = false
+        save.saveOptions()
+        sfx.back()
+        dirty = true
+        if (puzzle != null) puzzle.dirty = true
+    }
+
+    function panelKey(b: number) {
+        const n = panelRows()
+        if (b == pz.BTN_B) closePanel()
+        else if (b == pz.BTN_UP) { panelSel = (panelSel + n - 1) % n; sfx.move() }
+        else if (b == pz.BTN_DOWN) { panelSel = (panelSel + 1) % n; sfx.move() }
+        else if (b == pz.BTN_LEFT || b == pz.BTN_RIGHT) {
+            const d = b == pz.BTN_RIGHT ? 1 : -1
+            if (panelSel == 0) save.setVolume(save.volume + d)
+            else if (panelSel == 1) save.setBright(save.bright + d)
+            sfx.move()                 // at the new volume
+        } else if (b == pz.BTN_A) {
+            if (panelSel == 2) closePanel()
+            else if (panelSel == 3) { panel = false; save.saveOptions(); sfx.select(); startLevel() }
+            else if (panelSel == 4) { panel = false; save.saveOptions(); sfx.back(); sel = level; setMode(M_LEVELS) }
+        }
     }
 
     /** the result menu has "next level" unless this was the last one */
@@ -165,7 +283,8 @@ namespace app {
         const now = game.runtime()
         const ph = Math.idiv(now, 400) % 2
         if (ph != blinkPhase) { blinkPhase = ph; dirty = true }
-        if (mode == M_PLAY && puzzle != null) {
+        // the panel pauses the level
+        if (mode == M_PLAY && puzzle != null && !panel) {
             puzzle.update(now)
             showLed(puzzle.led)
             if (puzzle.dirty) dirty = true
@@ -175,6 +294,14 @@ namespace app {
                 resultBest = save.record(gameSel, level, resultStars)
                 showLed(art.LED_SMILE)
                 setMode(M_SOLVED)
+            }
+        }
+        if (mode == M_DONE) {
+            const f = Math.idiv(now, 120)
+            if (f != fxPhase) { fxPhase = f; dirty = true }
+            if (holdFrom >= 0) {
+                if (panel || !controller.A.isPressed()) { holdFrom = -1; dirty = true }
+                else if (now - holdFrom >= HOLD_MS) { sfx.select(); startLevel() }
             }
         }
         leds.update()
@@ -187,14 +314,18 @@ namespace app {
             const c = canvas
             c.fill(art.BG)
             if (mode == M_HOME) drawHome(c)
+            else if (mode == M_PLAYERS) drawPlayers(c)
+            else if (mode == M_AVATAR) drawAvatar(c)
+            else if (mode == M_CONFIRM) drawConfirm(c)
             else if (mode == M_GAMES) drawGames(c)
             else if (mode == M_LEVELS) drawLevels(c)
             else if (mode == M_INTRO) drawIntro(c)
-            else if (mode == M_PLAY || mode == M_PAUSE || mode == M_SOLVED) {
+            else if (mode == M_PLAY || mode == M_SOLVED) {
                 drawPlay(c)
-                if (mode == M_PAUSE) drawPause(c)
                 if (mode == M_SOLVED) drawSolved(c)
             } else if (mode == M_RESULT) drawResult(c)
+            else if (mode == M_DONE) drawDone(c)
+            if (panel) drawPanel(c)
         }
         t.drawImage(canvas, 0, 0)
     }
@@ -207,18 +338,88 @@ namespace app {
         ui.center(c, s, y, on ? art.WHITE : art.LIGHT)
     }
 
+    function playerName(s: number): string {
+        return txt.T("Player ", "Pemain ") + (s + 1)
+    }
+
     function drawHome(c: Image) {
         ui.panel(c, 4, 3, 152, 44, art.WHITE)
         c.drawTransparentImage(logo.IMG, 10, 5)
         c.print("THINK", 26, 51, art.ORANGE, ui.BIG)
         c.print(":LAB", 86, 51, art.WHITE, ui.BIG)
-        ui.center(c, txt.T("Think like a computer!", "Berfikir seperti komputer!"), 69, art.SKY)
-        menuItem(c, txt.T("Play", "Main"), 82, sel == 0)
-        menuItem(c, txt.T("Language: English", "Bahasa: Melayu"), 95, sel == 1)
-        ui.tinyCenter(c, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 107, art.LIGHT)
+        ui.center(c, txt.T("Think like a computer!", "Berfikir seperti komputer!"), 67, art.SKY)
+        menuItem(c, txt.T("Play", "Main"), 78, sel == 0)
+        menuItem(c, txt.T("Language: English", "Bahasa Malaysia"), 90, sel == 1)
+        ui.tinyCenter(c, txt.T("WHITE BUTTON: VOLUME, BRIGHTNESS", "BUTANG PUTIH: BUNYI, KECERAHAN"), 101, art.SKY)
+        ui.tinyCenter(c, "\u00A9 2026 Cytron Technologies Sdn Bhd.", 108, art.LIGHT)
         ui.tinyCenter(c, "All rights reserved.", 114, art.LIGHT)
         ui.tiny(c, "V" + VERSION, 141, 114, art.GREY)
         ui.help(c, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
+    }
+
+    function drawPlayers(c: Image) {
+        ui.header(c, txt.T("Who is playing?", "Siapa yang main?"), "", art.PANEL)
+        for (let s = 0; s < save.NSLOTS; s++) {
+            const y = 15 + s * 30
+            const on = s == sel
+            ui.panel(c, 6, y, 148, 27, on ? art.BLUE : art.PANEL)
+            if (save.used(s)) {
+                c.drawTransparentImage(art.bot(art.AVATARS[save.colour(s)]), 11, y + 5)
+                ui.print(c, playerName(s), 34, y + 4, art.WHITE)
+                const all = save.loadStars(s)
+                let t = 0
+                for (let g = 0; g < save.NGAMES; g++) t += save.total(all[g])
+                c.drawTransparentImage(art.STAR, 34, y + 16)
+                ui.print(c, t + "/" + (save.NGAMES * save.NLEVELS * 3), 44, y + 15, art.YELLOW)
+                // one bar per game: how many of its 12 levels have a star
+                for (let g = 0; g < save.NGAMES; g++) {
+                    let n = 0
+                    for (let L = 0; L < save.NLEVELS; L++) if (all[g][L] > 0) n++
+                    const bx = 96 + g * 14
+                    c.fillRect(bx, y + 17, 12, 5, art.BG)
+                    if (n > 0) c.fillRect(bx, y + 17, n, 5, art.GAME_COLOURS[g])
+                }
+            } else {
+                ui.print(c, txt.T("+ New player", "+ Pemain baru"), 34, y + 10, on ? art.WHITE : art.LIGHT)
+            }
+            if (on) ui.frame(c, 4, y - 2, 152, 31, ui.blinkOn() ? art.YELLOW : art.WHITE)
+        }
+        const hint = save.used(sel)
+            ? txt.T("A: PLAY   B: BACK   RIGHT: DELETE", "A: MAIN   B: KEMBALI   KANAN: PADAM")
+            : txt.T("A: NEW PLAYER   B: BACK", "A: PEMAIN BARU   B: KEMBALI")
+        ui.tinyCenter(c, hint, 109, art.LIGHT)
+        ui.help(c, hint)
+    }
+
+    function drawAvatar(c: Image) {
+        ui.header(c, txt.T("Pick your robot", "Pilih robot kamu"), playerName(newSlot), art.PANEL)
+        for (let i = 0; i < art.AVATARS.length; i++) {
+            const x = 22 + (i % 3) * 42
+            const y = 17 + Math.idiv(i, 3) * 40
+            if (i == sel) ui.panel(c, x - 2, y - 2, 38, 38, ui.blinkOn() ? art.YELLOW : art.WHITE)
+            ui.panel(c, x, y, 34, 34, art.PANEL)
+            c.drawTransparentImage(art.bot(art.AVATARS[i]).doubled(), x + 1, y + 1)
+        }
+        ui.center(c, txt.T("This is you!", "Ini kamu!"), 97, art.WHITE)
+        const hint = txt.T("D-PAD: CHOOSE   A: OK   B: BACK", "D-PAD: PILIH   A: OK   B: KEMBALI")
+        ui.tinyCenter(c, hint, 109, art.LIGHT)
+        ui.help(c, hint)
+    }
+
+    function drawConfirm(c: Image) {
+        ui.header(c, txt.T("Who is playing?", "Siapa yang main?"), "", art.PANEL)
+        ui.panel(c, 8, 18, 144, 84, art.PANEL)
+        c.drawTransparentImage(art.bot(art.AVATARS[save.colour(sel)]), 72, 22)
+        ui.paraCenter(c, txt.T("Delete ", "Padam ") + playerName(sel) + txt.T(" and all their stars?", " dan semua bintangnya?"), 44, 22, art.WHITE, 10)
+        ui.panel(c, 26, 78, 46, 16, confirmSel == 0 ? art.BLUE : art.BG)
+        ui.panel(c, 88, 78, 46, 16, confirmSel == 1 ? art.RED : art.BG)
+        if (confirmSel == 0) ui.frame(c, 24, 76, 50, 20, art.WHITE)
+        else ui.frame(c, 86, 76, 50, 20, art.WHITE)
+        ui.centerAt(c, txt.T("No", "Tidak"), 49, 82, art.WHITE)
+        ui.centerAt(c, txt.T("Yes", "Ya"), 111, 82, art.WHITE)
+        const hint = txt.T("LEFT/RIGHT: CHOOSE   A: OK", "KIRI/KANAN: PILIH   A: OK")
+        ui.tinyCenter(c, hint, 109, art.LIGHT)
+        ui.help(c, hint)
     }
 
     function starCount(c: Image, n: number, of: number, right: number, y: number, col: number) {
@@ -229,7 +430,7 @@ namespace app {
     }
 
     function drawGames(c: Image) {
-        ui.header(c, txt.T("Choose a puzzle", "Pilih teka-teki"), "", art.PANEL)
+        ui.header(c, playerName(save.slot), "", art.PANEL)
         starCount(c, save.grandTotal(), save.NGAMES * save.NLEVELS * 3, 157, 2, art.YELLOW)
         for (let g = 0; g < save.NGAMES; g++) {
             const x = 4 + (g % 2) * 78
@@ -240,6 +441,7 @@ namespace app {
             ui.centerAt(c, info.name(g), x + 37, y + 2, art.WHITE)
             gameIcon(c, g, x + 5, y + 15)
             starCount(c, save.total(save.stars[g]), save.NLEVELS * 3, x + 71, y + 20, art.WHITE)
+            if (save.finished(save.stars[g])) c.drawTransparentImage(art.CUP_SMALL, x + 61, y + 30)
             ui.tinyCenterAt(c, info.skill(g), x + 37, y + 40, col)
             if (g == sel) ui.frame(c, x - 2, y - 2, 78, 52, ui.blinkOn() ? art.YELLOW : art.WHITE)
         }
@@ -323,16 +525,37 @@ namespace app {
         ui.help(c, txt.T("A: SEE YOUR STARS", "A: LIHAT BINTANG"))
     }
 
-    function drawPause(c: Image) {
-        ui.panel(c, 26, 30, 108, 62, art.BLACK)
-        ui.frame(c, 26, 30, 108, 62, art.WHITE)
-        ui.center(c, txt.T("Paused", "Rehat"), 36, art.YELLOW)
-        const items = [txt.T("Resume", "Sambung"), txt.T("Restart", "Mula semula"), txt.T("Quit level", "Keluar")]
-        for (let i = 0; i < 3; i++) {
-            const y = 52 + i * 13
-            if (i == pauseSel) ui.panel(c, 32, y - 2, 96, 12, art.BLUE)
-            ui.center(c, items[i], y, i == pauseSel ? art.WHITE : art.LIGHT)
+    /** sound & screen (and, during a level, pause) panel over the screen */
+    function drawPanel(c: Image) {
+        const play = mode == M_PLAY
+        const n = panelRows()
+        const x = 14, w = 132
+        const h = 14 + n * 15 + 12
+        const y = play ? 12 : 30
+        c.fillRect(x + 2, y + 2, w, h, art.BLACK)
+        ui.panel(c, x, y, w, h, art.PANEL)
+        ui.frame(c, x, y, w, h, art.WHITE)
+        c.fillRect(x + 1, y + 1, w - 2, 11, art.BLUE)
+        ui.print(c, play ? txt.T("Paused", "Rehat") : txt.T("Sound & screen", "Bunyi & skrin"), x + 4, y + 3, art.WHITE)
+        const labels = [txt.T("Volume", "Bunyi"), txt.T("Brightness", "Kecerahan"),
+            txt.T("Continue", "Sambung"), txt.T("Restart level", "Mula semula"), txt.T("Quit level", "Keluar tahap")]
+        for (let i = 0; i < n; i++) {
+            const yy = y + 16 + i * 15
+            const on = i == panelSel
+            if (on) ui.panel(c, x + 3, yy - 3, w - 6, 14, art.BLUE)
+            if (i < 2) {
+                c.drawTransparentImage(i == 0 ? art.ICON_VOL : art.ICON_SUN, x + 6, yy - 1)
+                ui.print(c, labels[i], x + 18, yy, on ? art.WHITE : art.LIGHT)
+                const v = i == 0 ? save.volume : save.bright
+                for (let k = 0; k < 10; k++)
+                    c.fillRect(x + w - 46 + k * 4, yy + 8 - k, 3, k + 2, k < v ? art.YELLOW : art.BG)
+            } else {
+                if (on) ui.print(c, ">", x + 6, yy, art.YELLOW)
+                ui.centerAt(c, labels[i], x + 66, yy, on ? art.WHITE : art.LIGHT)
+            }
         }
+        ui.tinyCenterAt(c, play ? txt.T("LEFT/RIGHT: CHANGE   B: CONTINUE", "KIRI/KANAN: UBAH   B: SAMBUNG")
+            : txt.T("LEFT/RIGHT: CHANGE   B: CLOSE", "KIRI/KANAN: UBAH   B: TUTUP"), x + 66, y + h - 9, art.LIGHT)
     }
 
     function drawResult(c: Image) {
@@ -348,5 +571,51 @@ namespace app {
         items.push(txt.T("Choose a level", "Pilih tahap"))
         for (let i = 0; i < items.length; i++) menuItem(c, items[i], 80 + i * 13, i == sel)
         ui.help(c, txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK"))
+    }
+
+    /** after the last level of a game: a celebration, then a safe menu */
+    function drawDone(c: Image) {
+        const now = game.runtime()
+        ui.header(c, info.name(gameSel), levelTitle(), art.GAME_COLOURS[gameSel])
+        // confetti falling over the top half
+        const cols = [art.YELLOW, art.PINK, art.GREEN, art.SKY, art.ORANGE, art.WHITE]
+        for (let i = 0; i < 36; i++) {
+            const cx = (i * 37 + 11) % 156 + 2
+            const cy = 13 + (i * 23 + fxPhase * (1 + i % 3)) % 50
+            c.fillRect(cx, cy, 2, 2, cols[i % cols.length])
+        }
+        c.drawTransparentImage(art.CUP, 4, 15)
+        c.drawTransparentImage(art.CUP, 140, 15)
+        ui.centerBig(c, allDone ? txt.T("CHAMPION!", "JUARA!") : txt.T("ALL DONE!", "SYABAS!"), 16, ui.blinkOn() ? art.YELLOW : art.WHITE)
+        const msg = allDone
+            ? txt.T("You solved all 48 THINK:LAB puzzles!", "Kamu selesaikan semua 48 teka-teki THINK:LAB!")
+            : txt.T("You finished all 12 levels of ", "Kamu tamatkan semua 12 tahap ") + info.name(gameSel) + "!"
+        ui.panel(c, 8, 34, 144, 21, art.PANEL)
+        ui.paraCenter(c, msg, 36, 23, art.WHITE, 9)
+        ui.stars(c, 38, 58, resultStars)
+        if (allDone) starCount(c, save.grandTotal(), save.NGAMES * save.NLEVELS * 3, 124, 58, art.YELLOW)
+        else starCount(c, save.total(save.stars[gameSel]), save.NLEVELS * 3, 124, 58, art.YELLOW)
+
+        const wait = doneWaiting()
+        const items = [txt.T("Choose a puzzle", "Pilih teka-teki"), txt.T("Choose a level", "Pilih tahap"),
+            txt.T("Play again: hold A", "Main lagi: tahan A")]
+        for (let i = 0; i < 3; i++) {
+            const y = 70 + i * 12
+            if (wait) ui.center(c, items[i], y, art.GREY)
+            else {
+                menuItem(c, items[i], y, i == sel)
+                if (i == 2 && i == sel && holdFrom >= 0) {
+                    // the hold bar fills up under the words
+                    const w = Math.min(112, Math.idiv((now - holdFrom) * 112, HOLD_MS))
+                    c.fillRect(24, y + 9, w, 2, art.GREEN)
+                }
+            }
+        }
+        let hint = ""
+        if (!wait) hint = sel == 2
+            ? txt.T("HOLD A TO PLAY LEVEL 12 AGAIN", "TAHAN A UNTUK MAIN TAHAP 12 LAGI")
+            : txt.T("UP/DOWN: CHOOSE   A: OK", "ATAS/BAWAH: PILIH   A: OK")
+        if (hint.length > 0) ui.tinyCenter(c, hint, 109, art.LIGHT)
+        ui.help(c, hint)
     }
 }
